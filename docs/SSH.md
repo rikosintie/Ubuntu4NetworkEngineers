@@ -198,6 +198,8 @@ The -oN ssh-dss creates a `.nmap` file.
 
 Here is the output from the HPE 2920 in my garage:
 
+----------------------------------------------------------------
+
 ```bash linenums="1" hl_lines="13"
 Nmap scan report for 2920-Garage.pu.pri (192.168.10.52)
 Host is up (0.0069s latency).
@@ -230,6 +232,8 @@ PORT   STATE SERVICE VERSION
 |_      none
 ```
 
+----------------------------------------------------------------
+
 Since we created the nmap file we can use:
 
 `grep -i '192.168|dss' ssh-dss.nmap` to quickly find all devices.
@@ -245,7 +249,11 @@ Here is a sample output:
 66:|       ssh-dss
 ```
 
+----------------------------------------------------------------
+
 As you can see, devices 192.168.10.51-52 are using `ssh-dss` as the Host Key Algorithm. I have my network devices registered in DNS to it's easy to identify them. If you use MS Windows you can easily ask chatGPT to create a PowerShell script to read a spreadsheet of hostnames/IP addresses and create the DNS entries.
+
+----------------------------------------------------------------
 
 The HPE 2920 is running `WB.16.10.0025` firmware which I think is the last release. Here is a `show ip ssh` from the 2920:
 
@@ -278,20 +286,24 @@ HP-2920-24G-PoEP(config)# ip ssh
                        negotiation and authentication.
 ```
 
+----------------------------------------------------------------
+
 ## What Cryptographic Algorithms Should I use
 
-When building a configuration template for a deployment you should remove as many legacy ciphers as possible. As the US CISA pushes for more secure IT infrastructure you will find more customers running security scans after you deploy. It's better to pass a security scan than have to answer questions about why your refresh failed a basic security audit.
+When building a configuration template for a deployment you should remove as many legacy ciphers as possible. As the US CISA pushes for more secure IT infrastructure you will find more customers running security scans after you deploy. It's better to pass a security scan than have to answer questions about why your expensive refresh failed a basic security audit.
 
-Since SSH is almost 30 years old there are a lot of ciphers available. But of course, many are no longer secure. IoT manufactures and network devices typically have a lot of ancient ciphers. Episode 209 of the [2.5 Admins](https://2.5admins.com/2-5-admins-209/) podcast titled: Faulty Defaults is worth listening to if any of this is new to you.
+Since SSH is almost 30 years old there are a lot of ciphers available. But many are no longer secure. IoT manufacturers and network devices typically have a lot of ancient ciphers. Episode 209 of the [2.5 Admins](https://2.5admins.com/2-5-admins-209/) podcast titled: Faulty Defaults is worth listening to if any of this is new to you.
 
-Asking which ciphers are secure is like asking "Is Mac better than Windows?". But here are some general guidelines:
+Asking which ciphers are secure is like asking "Is Mac better than Windows?" Context—and switch firmware—matter. Quantum computing doesn't break symmetric encryption the way it breaks RSA or Diffie-Hellman, so updating for a post-quantum world is mostly about **key exchange**, **key sizes**, and **agility**:
 
-- Don't use any encryption with CBC in the name. For example aes128-cbc. The CBC means `cipher block chaining` and PCI will fail you if it finds it.
-- Do use encryption with CTR in the name. For example aes256-ctr.
-- Don't use a MAC with SHA1 in the name if possible. For example hmac-sha1
-- Do use a MAC with SHA2 in the name. For example hmac-sha2-256 or hmac-sha2-512
-- Don't use a Key Exchange Algorithm (KEX) with SHA1 in the name if possible. For example diffie-hellman-group1-sha1
-- Don't use a HostKeyAlgorithm with dss in the name. This is an SSH V1 Host key and has been dropped on openSSH 9.9 and above.
+- **Don't use any encryption with CBC in the name.** For example, `aes128-cbc` or `aes256-cbc`. The CBC means `cipher block chaining`, and **PCI** will fail you if it finds it.
+- **Prefer AEAD encryption over plain CTR.** Use `aes256-gcm@openssh.com` or `chacha20-poly1305@openssh.com` when supported, as authenticated encryption handles confidentiality and integrity together. `aes256-ctr` remains an acceptable fallback on older switch images.
+- **Don't use a MAC with SHA1 or MD5 in the name.** Avoid `hmac-sha1` and `hmac-md5` whenever possible.
+- **Do use a MAC with SHA2 in the name.** Use `hmac-sha2-256` or `hmac-sha2-512` (or their Encrypt-then-MAC variants, `hmac-sha2-256-etm@openssh.com` and `hmac-sha2-512-etm@openssh.com`, when supported).
+- **Upgrade your Key Exchange Algorithm (KEX) for "harvest now, decrypt later" threats.** Don't use any KEX with SHA1 in the name (for example, `diffie-hellman-group1-sha1`). Classical Diffie-Hellman and plain ECDH are the primary quantum targets. Where supported, prefer hybrid post-quantum KEX such as `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com`—both are already showing up in modern Ubuntu/OpenSSH builds (`ssh -Q KexAlgorithms`).
+- **Don't use a HostKeyAlgorithm with `dss` in the name.** `ssh-dss` is an SSH v2 algorithm that OpenSSH 9.8 disabled by default and OpenSSH 10.0 removed completely. You will have to use ssh-rsa on most older network gear. On modern gear, use `ssh-ed25519`, `rsa-sha2-512`, or `rsa-sha2-256`, and watch vendor roadmaps for FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) host/certificate support.
+
+----------------------------------------------------------------
 
 You can do a search on the Internet for current algorithms. But, you will find that a lot of network devices don't support modern cryptographic algorithms. Some notable exceptions that support modern ciphers are:
 
@@ -302,11 +314,23 @@ You can do a search on the Internet for current algorithms. But, you will find t
 
 ----------------------------------------------------------------
 
+### Separating "AI Cracks Crypto" Headlines from Switch Reality
+
+If you've been bombarded with headlines claiming "AI cracked encryption," take a breath—and don't blindly nuke your management access based on a LinkedIn post. Late-2026 advisories and vendor statements tied AI-assisted math research and post-quantum (PQC) urgency together, sparking plenty of alarm even as government and independent assessments noted there is no immediate, widespread break of production crypto in the wild.
+
+For a network engineer, the translation is straightforward:
+
+- **Treat "AI broke crypto" as a roadmap trigger, not an emergency outage:** Even when executives call the shift urgent or float labels like "post-AI," you still have to live with vendor release trains, FIPS modes, and hardware limits.
+- **Fix what is actually broken on the box first:** Before chasing bleeding-edge KEX drafts, kill `ssh-dss`, retire SHA-1/MD5 MACs, drop CBC modes where the platform allows, and stop leaving wildcard legacy fallbacks in `~/.ssh/config`.
+- **Verify negotiation before locking yourself out:** Run `ssh -Q` / `ssh -G` / `ssh -vvvv` and keep console or out-of-band access handy whenever you tighten algorithms on switches.
+
+----------------------------------------------------------------
+
 ### How to configure the algorithms
 
 This is not an exhaustive tutorial. It's here to give you an idea of how to configure ssh algorithms for your base template.
 
-Aruba CX
+**Aruba CX**
 
 ```bash
 ssh ciphers chacha20-poly1305@openssh.com aes256-ctr aes256-cbc
@@ -319,9 +343,13 @@ ssh public-key-algorithms x509v3-ssh-rsa rsa-sha2-256
 ssh maximum-auth-attempts 5
 ```
 
-The Aruba CX firmware has rock solid cryptographic algorithms out of the box. See the [link](#references-ssh-history) in the references below for the exact algorithms. For a table of ssh server commands, see the [Aruba CX SSH server commands](#aruba-cx-ssh-server-commands) below.
+----------------------------------------------------------------
 
-Cisco IOS
+The Aruba CX firmware has rock solid cryptographic algorithms out of the box. See [Reference SSH History](#references-ssh-history) in the references below for the exact algorithms. For a table of ssh server commands, see the [Aruba CX SSH server commands](#aruba-cx-ssh-server-commands) below.
+
+----------------------------------------------------------------
+
+**Cisco IOS**
 
 ```bash
 ip ssh version 2
@@ -334,7 +362,9 @@ no ip ssh server algorithm mac hmac-sha1-96
 ip ssh authentication-retries 5
 ```
 
-Ciscco IOS XE
+----------------------------------------------------------------
+
+**Cisco IOS XE**
 
 ```bash
 ip ssh version 2
@@ -349,7 +379,9 @@ ip ssh server algorithm publickey ecdsa-sha2-nistp521 ecdsa-sha2-nistp384
 ip ssh authentication-retries 5
 ```
 
-Juniper
+----------------------------------------------------------------
+
+**Juniper**
 
 ```bash
 set system services ssh ciphers aes256-ctr
@@ -436,8 +468,9 @@ One problem for a network engineer is that newer versions of the OpenSSH client 
 
 This is an example trying to connect to a Cisco 3850 IOS XE switch running 16.12.3a:
 
-```c#
-Unable to negotiate with 192.168.10.253 port 22: no matching key exchange method found. Their offer: diffie-hellman-group14-sha1
+```text
+Unable to negotiate with 192.168.10.253 port 22:
+no matching key exchange method found. Their offer: diffie-hellman-group14-sha1
 ```
 
 Here is the entry I added to `~/.ssh/config`:
@@ -450,6 +483,21 @@ Host 192.168.10.253
     MACs +hmac-sha1,hmac-sha2-256,hmac-sha2-512
     HostKeyAlgorithms +ssh-rsa
 ```
+
+The `+` sign is important. It means `add the following`. Otherwise you lose the newer ciphers. More important when setting up the default host with `*`.
+
+```bash
+Host *
+    KexAlgorithms +diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1
+    MACs +hmac-sha1,hmac-sha1-96
+    HostKeyAlgorithms +ssh-rsa
+    PubkeyAcceptedAlgorithms +ssh-rsa
+```
+
+!!! warning
+    If you create a default like that you are opening up your laptop to a `downgrade attack` because it will offer any legacy ciphers that your version of OpenSSH offers! See [Secure by Default](#secure-by-default)for a way around this.
+
+----------------------------------------------------------------
 
 You can add an SSH key file and a custom port for ssh if needed:
 
@@ -616,11 +664,9 @@ None of your keystrokes reach the jump host. The only thing the jump host can se
 
 !!! note
     Keep in mind that if the jump box is down you will not be able to log into the network devices. If you use `ssh -v` you will see these messages:
-
     - debug1: Reading configuration data /Users/mhubbard/.ssh/config
     - debug1: /Users/mhubbard/.ssh/config line 4: Skipping Host block because of negated match for 192.168.10.223
     - debug1: /Users/mhubbard/.ssh/config line 18: Applying options for *
-
     You can comment out the ProxyJump 192.168.10.223 line in the configuration with a # symbol until the jump box is back online.
 
 ### References Wild Cards
@@ -757,7 +803,7 @@ Nmap done: 1 IP address (1 host up) scanned in 1.53 seconds
 
 For new deployments you should take the time to remove legacy crypto in the switch configuration that you build. Once you decide on the best setup, add it to your base template. This is a best practice and will save you some embarrassment if the customer has a security team. Don't ask me how I know this.
 
-If you have written permission from the network owner, you can use this script to do a quick cipher suite assessment of the existing network devices. I have a python script that creates a menu of nmap scripts for security testing. You can find it [here](https://github.com/rikosintie/nmap-python). The script is easy to use has a lot of nmap goodness for a network engineer.
+If you have written permission from the network owner, you can use this script to do a quick cipher suite assessment of the existing network devices. I have a python script that creates a [menu of nmap scripts](https://github.com/rikosintie/nmap-python) for security testing. The script is easy to use and has a lot of nmap goodness for a network engineer.
 
 ----------------------------------------------------------------
 
@@ -815,7 +861,7 @@ Which makes it a great option. I personally use it on all of those except Window
 
 I bought it years ago when it was in beta. It's now a $10.00 per month subscription. I think it's worth $10 per month but you will have to decide for yourself.
 
-#### Installation Termius
+#### Termius Install
 
 go to [download](https://termius.com/download/windows) and select `Download .DEB` then open a terminal and run `sudo dpkg -i Termius.deb`
 
@@ -921,7 +967,6 @@ SHA256:nDm2hRdFrE7xLV3UxKh1DHEOS1C5Ftm0l/Wtqvb6OgI mhubbard-key4cisco-2024-07-24
 ### Display the existing keys on Ubuntu
 
 !!! Note "Tip for naming keys"
-
     I always start my key names wih `id_`. If you don't, you will need to modify the `~/.ssh/id_*` section of the next command.
 
 `for keyfile in ~/.ssh/id_*; do ssh-keygen -l -f "${keyfile}"; done | uniq`
@@ -1218,7 +1263,6 @@ ip ssh rsa keypair-name RSA-SSH-Key !associate keys to SSH
 ```
 
 !!! Note "Optional but informational"
-
     The "exportable" parameter. This isn't required but I wanted to point that out that you can make the keys exportable. It's not so important in this case but if you have setup GetVPN on a router you absolutely want to export the keys used for the tunnels. If you don't and the router fails you will have to touch EVERY tunnel once you replace the hardware. If you have exported the keys you just reload them on the new hardware and call it a day.
 
 ----------------------------------------------------------------
@@ -1302,6 +1346,8 @@ The aaa new-model command causes the local username and password on the router t
 
 When you create the username be sure to include a secret. If you don't, anyone will be able to login with just the username. As always, create a strong secret and use a password manager to store it.
 
+These are `config mode` commands
+
 ```ios
 username mhubbard privilege 15 algorithm-type scrypt secret ^8(nn-!#who
 aaa new-model
@@ -1315,6 +1361,8 @@ aaa authorization exec default local
 
 #### Configure the vty lines
 
+This is a `config mode` command
+
 ```bash
 line vty 0 4
 transport input ssh
@@ -1325,14 +1373,27 @@ logging sync (prevents console messages from interfering with your inputs)
 
 ### Add your PUBLIC key to the device
 
-Open the public key file you created earlier in a text editor (not a word processor). Copy the text between the comments. If you generated a 2048/4096 bit key you will need to break it into smaller pieces or you may see "%SSH: Failed to decode the Key Value" when you exit. I break it into 100 characters per line.
+Open the public key file you created earlier in a text editor (not a word processor). Copy the text between the comments.
 
-```text linenums="1" hl_lines="1"
-gnome-text-editor id_rsa.pub
-break the lines into lengths of 100 characters
-copy the text after ssh-rsa till the comment begins.
-close the key file but do not save it
-```
+!!! Note
+  If you generated a 2048/4096 bit key you will need to break it into smaller pieces or you may see "%SSH: Failed to decode the Key Value" when you exit. I break it into 72 characters per line.
+
+**Wrap the public key into 72-character lines:**
+
+  ```text linenums="1" hl_lines="1"
+  fold -b -w 72 ~/.ssh/hubbard.pub
+  ```
+
+  ```bash title='Command Output'
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCZ/1dtbHYggNpwAKQazPUwoyfMdJK5POdq
+udUaNuFBO+hjZRIc6Zl0kPeKLBrJsKruIiH6s35rKPbh0vgWZ4J6chIt6y09WgLi6VD1266b
+F6aOm8WkdRphHGKgNLF6Xcd317VRDUWGjd1N5ESiG5FNuN9YEz/enuBis58kDz97CBxZ9Srf
+pF7npG6llLObFtxbjR0sAD08CGtRsOocSN6gsx58dE33jQThdRTV7epKORItiCIouiYTfW/q
+G1UwkprfxMgZuN6mZkfUK3Wel9ELituip+ThuCQkSbs9BvhFYGZvuBOO1JwsvjwebL6k7nXz
+vmoLRhT+7juHjvGQlmLpQlcnVDfZVN/3ZmkKyJicGeB43XxKOP6PPjpk7DkFVvsMn8iUKQvz
+aQFIgaEUbBLrP+yhgHLgawEy2Bv6+ld3ryyYn1pN4mhOebwRTvNdx7ngzne80h6UhmRe0T8w
+vXll1Umhz1El1cXkw3FwJ46ZdjLVZlF4ksAsK5Cct+ko0UE= mhubbard@HP8600-4.local
+  ```
 
 **Paste the key into the device**
 
@@ -1378,7 +1439,6 @@ ip ssh server algorithm kex diffie-hellman-group14-sha1
 ```
 
 !!! Note "Use the hash for setting up the rest of the switches"
-
     You can use the HASH instead of the key for the next devices you setup. Instead of using "Key-string" in the ip ssh pubkey-chain statement use `key-hash ssh-rsa 5D24EA1D261C1836E437F4E67E2CEBEB`.
 
 If you need to remove a key use the `no` keyword with the key-hash keyword. I needed to remove the old 2096 bit RSA key after I changed the `ip ssh dh min key size` to 4096.
@@ -1467,7 +1527,6 @@ username mhubbard privilege 15 secret 9 $9$y4j0lAgHcDtV3.$sH6LI79G3qmdpVdICokss8
 You can see that `thubbard` has to use a password but `mhubbard` can use a password or SSH keys. User `mhubbard` has two keys listed because I generated keys on my Ubuntu machine and my M1 MacBook Air. I could have copied my private key from Ubuntu to the MacBook but I wanted to show two keys.
 
 !!! Note
-
     IOS only allows two keys in the key-chain.
 
 You can see in the ouput the user's secret is hashed as type 9. In Cisco speak that is scrypt. Scrypt is a `memory` hard hash so having hardware GPUs doesn't speed up reversing the hash. To create a users with scrypt:
@@ -1485,7 +1544,7 @@ ssh -i ~/.ssh/juniper_ed25519_key root@192.168.10.162
 Authorized access only! Violators will be violated!
 Enter passphrase for key '/home/mhubbard/.ssh/juniper_ed25519_key':
 Last login: Fri Jul 12 14:01:28 2024 from 192.168.10.143
---- JUNOS 18.2R1.9 Kernel 64-bit  JNPR-11.0-20180614.6c3f819_buil
+--- JUNOS 18.2R1.9 Kernel 64-bit  JNPR-11.0-20180614.6c3f819_build
 root@TEST-Router:~ #
 ```
 
@@ -1508,10 +1567,7 @@ ssh server vrf mgmt
 When an SSH server is enabled on a VRF for the first time, host-keys are generated. Keeping with the "Aruba sets the standard for ssh" theme, the default RSA key is 4096 bits!
 
 !!! note
-
-    If the host-key of the given type exists, a warning message is displayed with a request to overwrite the previous host-key with the new key.
-
-    That isn't a problem as far as setting up ssh, but keep in mind that if you have connected before, the client will complain that the key has changed.
+    If the host-key of the given type exists, a warning message is displayed with a request to overwrite the previous host-key with the new key. That isn't a problem as far as setting up ssh, but keep in mind that if you have connected before, the client will complain that the key has changed.
 
 If that happens you will see the following message:
 
@@ -1748,7 +1804,7 @@ sudo make install
 
 Copy the chromatermrc config file into ~/.chromatermrc. The configuration is written in Perl Compatable Regular Expression v2. You can test new regexes using [Regex101](https://regex101.com/). Set the FLAVOUR to PCRE2 (PHP >=7.3).
 
-You can also use chatGPT to help you create new regexes. Just tell it you need PCRE v2 regexes and it will create a regex. It will probably be an interative deal to get the regex just right.
+You can also use chatGPT to help you create new regexes. Just tell it you need PCRE v2 regexes and it will create a regex. It will probably be an interactive deal to get the regex just right.
 
 I found a good starting configuration file [here](https://gist.github.com/vista-/88c90110dd320be4c78da4f55783b41a) and then added several Cisco IOS XE regexes.
 
@@ -2067,7 +2123,7 @@ I mentioned in the creating ssh keys section that usernames and passwords are ea
 
 Obviously an attacker would be using a breach list or a social engineered list of names and passwords. But for demo purposes I didn't want to spend hours running nmap. I have a list of all the passwords that customers have given me over the years that I use in real situations.
 
-I have had to use this method more than once at small school districts and other customers that don't have ISE or Clearpass and have used local creds. I also had to use this once at a Community College that had the network team arrested!
+I have had to use this method more than once at small school districts and other customers that don't have ISE or Clearpass and have used local credentials. I also had to use this once at a Community College that had the network team arrested!
 
 This should make it clear that you should set a limit on the number of login attempts!
 
@@ -2131,3 +2187,117 @@ If you configure the `ip ssh rsa keypair-name` command with a key pair name, SSH
 | Host Key             | rsa-sha2-512 <br> rsa-sha2-256 <br>ssh-rsa                                                                                                                                                                                                | x509v3-ssh-rsa                            |
 | KEX DH Group         | curve25519-sha256 <br> curve25519-sha256@libssh.org <br> ecdh-sha2-nistp256 <br> ecdh-sha2-nistp384 <br> ecdh-sha2-nistp521 <br> diffie-hellman-group14-sha256 <br> diffie-hellman-group16-sha512                                                     | diffie-hellman-group14-sha1               |
 | Public Key           | <br> ssh-rsa <br> ecdsa-sha2-nistp256 <br> ecdsa-sha2-nistp384 <br> ecdsa-sha2-nistp521 <br> ssh-ed25519 <br> x509v3-ecdsa-sha2-nistp256 <br> x509v3-ecdsa-sha2-nistp384 <br> x509v3-ecdsa-sha2-nistp521 <br> rsa-sha2-256 <br> rsa-sha2-512 <br> x509v3-rsa2048-sha256 | x509v3-ssh-rsa                            |
+
+----------------------------------------------------------------
+
+## Secure by Default
+
+Separating Normal SSH from Legacy Customer Networks
+
+In network engineering, older switches, routers, and appliances routinely require legacy SSH algorithms—such as `diffie-hellman-group14-sha1`, `diffie-hellman-group1-sha1`, `hmac-sha1`, and `ssh-rsa`—that modern OpenSSH disables by default.
+
+Putting those overrides under a global `Host *` block in `~/.ssh/config` solves immediate connectivity, but it quietly lowers the cryptographic floor for **every** SSH session you open, including jump hosts, servers, and greenfield gear.
+
+A cleaner field pattern is **secure by default, explicit opt-in for customer/legacy networks**:
+
+- **Default `ssh` (no `-F`):** Uses OpenSSH's modern defaults—no global legacy overrides.
+- **Customer/legacy `ssh` (`-F`):** Loads a dedicated engagement config file with legacy algorithms and an isolated `known_hosts` file.
+
+----------------------------------------------------------------
+
+### 1. Keep `~/.ssh/config` Clean (Secure Baseline)
+
+Remove global `Host *` legacy overrides from `~/.ssh/config`. Leave only modern defaults and any narrow, intentional per-host aliases you use regularly (for example, a lab switch).
+
+```sshconfig
+# ~/.ssh/config
+# No global Host * legacy KEX/MAC/HostKey overrides here.
+
+Host 3850
+    HostName 3850.pu.pri
+    HostKeyAlgorithms +ssh-rsa
+    PubkeyAcceptedAlgorithms +ssh-rsa
+    KexAlgorithms +diffie-hellman-group14-sha1
+    IdentityFile ~/.ssh/id_rsa
+```
+
+Any host reached with plain `ssh user@host` now negotiates modern key-exchange algorithms, ciphers, MACs, and host-key signatures unless explicitly scoped to a specific `Host` block.
+
+----------------------------------------------------------------
+
+### 2. Create Per-Customer or Legacy Configs for `-F`
+
+Store customer or legacy-fleet overrides in a dedicated directory `~/.ssh/configs/`:
+
+- `~/.ssh/configs/acme.conf`
+- `~/.ssh/configs/legacy-cisco.conf`
+
+Example customer config:
+
+```sshconfig
+# ~/.ssh/configs/acme.conf
+Host *
+    KexAlgorithms +diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1
+    MACs +hmac-sha1,hmac-sha1-96
+    HostKeyAlgorithms +ssh-rsa
+    PubkeyAcceptedAlgorithms +ssh-rsa
+    UserKnownHostsFile ~/.ssh/known_hosts_acme
+```
+
+Connect using `-F`:
+
+```sh
+ssh -F ~/.ssh/configs/acme.conf mhubbard@192.168.10.253
+```
+
+> **Note:** Passing `-F` causes OpenSSH to ignore `~/.ssh/config` completely. If you want shared settings (such as `User`, `ControlMaster`, or `ServerAliveInterval`) in your customer configs, either place them in the customer file or pull them in with an `Include` directive.
+
+#### Why This Pattern Works in the Field
+
+- **Zero config churn:** You never edit `~/.ssh/config` per switch or per site during a cutover.
+- **RFC1918 `known_hosts` isolation:** Separate `UserKnownHostsFile` paths prevent host-key collisions when multiple customers reuse `192.168.10.x` or `10.0.0.x`.
+- **Explicit audit trail:** Your shell history and scripts clearly show which connections used a relaxed crypto profile.
+
+----------------------------------------------------------------
+
+### 3. Optional `zsh` Helper for Field Ergonomics
+
+To avoid typing `-F ~/.ssh/configs/<customer>.conf` repeatedly, add a small shell function to `~/.zshrc`:
+
+```zsh
+cssh() {
+  local cfg="$HOME/.ssh/configs/${1}.conf"
+  shift
+  command ssh -F "$cfg" "$@"
+}
+```
+
+----------------------------------------------------------------
+
+Usage:
+
+```sh
+cssh acme mhubbard@192.168.10.253
+```
+
+This keeps legacy crypto explicit - you only opt into it when you call `cssh <customer>` while preserving plain `ssh` as your strict baseline.
+
+----------------------------------------------------------------
+
+### 4. Quick Verification
+
+Use `ssh -G` to confirm the effective configuration before connecting:
+
+```sh
+# Secure baseline (should NOT show legacy SHA-1 DH groups unless matched by a Host block)
+ssh -G 192.168.10.253 | grep -E "^(kexalgorithms|macs|hostkeyalgorithms|userknownhostsfile)"
+
+# Customer profile (should show legacy KEX/MAC/host-key overrides and isolated known_hosts)
+ssh -F ~/.ssh/configs/acme.conf -G 192.168.10.253 | grep -E "^(kexalgorithms|macs|hostkeyalgorithms|userknownhostsfile)"
+```
+
+To inspect what was actually negotiated during a live session:
+
+```sh
+ssh -vvv -F ~/.ssh/configs/acme.conf mhubbard@192.168.10.253 2>&1 | grep -E "kex:|banner|EXT_INFO|cipher|MAC"
+```
