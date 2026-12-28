@@ -27,21 +27,23 @@ Secure Shell (SSH) has always been an open source project. It was originally rel
 
 OpenSSH was released in 1999 by the [OpenBSD](https://en.wikipedia.org/wiki/OpenBSD) project. Most network devices supports SSH V1 and V2. V1 has been deprecated and V2 was released in 2006. On network devices if you do a `show ip ssh` command you might see `SSH Enabled - version 1.99` which means both V1 and V2 are enabled. What you want to see is `SSH Enabled - version 2.0` meaning V1 is disabled.
 
-The open source community for ssh and ssl are moving rapidly to drop support for legacy ciphers.
+The open source communities for ssh and ssl are moving rapidly to drop support for legacy ciphers.
 
 !!! Warning
-    Ubuntu 25.04 includes openSSH 9.9p1 which dropped all support for ssh V1! Any device that uses ssh-dss for the Host Key Algorithm will not connect
+    Ubuntu 25.04 includes openSSH 9.9p1 which dropped support for ssh-dss! Any device that uses ssh-dss for the Host Key Algorithm will not connect.
 
-I upgraded to Ubuntu 25.04 on my laptop because I wanted some features in Gnome 48. The openSSH 9.9p1 update turns out a problem for older network devices like an HPE Procurve 2920, a Cisco IOS-XE device running 3.6.7 or older or a Ubiquiti M5 NanoStation. The reason is they are using ssh-dss for the Host Key Algorithm. This was part of the ssh V1 spec so it is gone.
+I upgraded to Ubuntu 25.04 on my laptop because I wanted some features in Gnome 48. The openSSH 9.9p1 update turns out to be a problem for older network devices like an HPE Procurve 2920, a Cisco IOS-XE device running 3.6.7 or older or a Ubiquiti M5 NanoStation. It was a good reminder that you need to read the release notes and understand what changes are made to OpenSSH/OpenSSL if you connect to old network devices.
 
-I tried to recompile openSSH using flags but they were serious and there isn't a way to add ssh-dss back. This means that you cannot open a terminal and ssh to an older network device.
+I tried to recompile openSSH using flags but they were serious and there isn't a way to add ssh-dss back. This means that you cannot open a terminal and ssh to an older network device using Ubuntu 25.04 or newer.
 
 ### Work Around for ssh-dss
 
 - You can install putty using `sudo snap install putty` since putty brings legacy crypto with it.
+- You can purchase `Termius`. [Termius homepage](#termius).
 - You can spin up a virtual machine of Ubuntu 24.04 using KVM.
+- Netmiko 4.7, which I use for network scripts includes rsa-dss.
 
-I installed Putty but then realized that I use netmiko and other tools so I had to install a VM. I will glad when ancient network equipment is gone. Just last week (June 2025) a friend texted me that he was at a customer with a working Cisco 4500 running CatOS and Cisco 2926 switches. Gemini couldn't figure out how old these devices were!
+I installed Putty and it works, I also installed a 24.04 VM for compatibility with other tools. I will glad when ancient network equipment is gone. Just last week (June 2025) a friend texted me that he was at a customer with a working Cisco 4500 running CatOS and Cisco 2926 switches. Gemini couldn't figure out how old these devices were!
 
 ### Verifying ssh ciphers
 
@@ -384,9 +386,13 @@ ip ssh authentication-retries 5
 **Juniper**
 
 ```bash
+set system services ssh protocol-version v2
+set system services ssh ciphers aes256-gcm@openssh.com
 set system services ssh ciphers aes256-ctr
-set system services ssh macs hmac-sha2-256
+set system services ssh macs hmac-sha2-512-etm@openssh.com
+set system services ssh macs hmac-sha2-256-etm@openssh.com
 set system services ssh macs hmac-sha2-512
+set system services ssh macs hmac-sha2-256
 set system services ssh hostkey-algorithm ssh-ed25519
 ```
 
