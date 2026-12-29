@@ -21,6 +21,8 @@ For a network engineer the biggest benefit of Ubuntu is that you have an SSH cli
 
 As I moved more and more to NetDevOps and started working with Linux servers in the cloud I started to appreciate the benefits of having an ssh client and server integrated with the operating system.
 
+----------------------------------------------------------------
+
 ## History of SSH
 
 Secure Shell (SSH) has always been an open source project. It was originally released in 1995 by a Finnish computer scientist Tatu Ylönen. Before SSH, telnet was the most popular remote access protocol but it doesn't support encryption.
@@ -36,60 +38,186 @@ I upgraded to Ubuntu 25.04 on my laptop because I wanted some features in Gnome 
 
 I tried to recompile openSSH using flags but they were serious and there isn't a way to add ssh-dss back. This means that you cannot open a terminal and ssh to an older network device using Ubuntu 25.04 or newer.
 
+----------------------------------------------------------------
+
 ### Work Around for ssh-dss
 
 - You can install putty using `sudo snap install putty` since putty brings legacy crypto with it.
-- You can purchase `Termius`. [Termius homepage](#termius).
+- You can purchase `Termius` from the [Termius homepage](#termius).
 - You can spin up a virtual machine of Ubuntu 24.04 using KVM.
 - Netmiko 4.7, which I use for network scripts includes rsa-dss.
 
-I installed Putty and it works, I also installed a 24.04 VM for compatibility with other tools. I will glad when ancient network equipment is gone. Just last week (June 2025) a friend texted me that he was at a customer with a working Cisco 4500 running CatOS and Cisco 2926 switches. Gemini couldn't figure out how old these devices were!
+I installed Putty and it works, I also installed a 24.04 VM for compatibility with other tools. I will be glad when ancient network equipment is gone. Just last week (June 2025) a friend texted me that he was at a customer with a working Cisco 4500 running CatOS and Cisco 2926 switches. Gemini couldn't figure out how old these devices were!
+
+----------------------------------------------------------------
 
 ### Verifying ssh ciphers
 
-From a terminal you can use:
+From a terminal you can use the following to see what your laptop supports:
 
 - ssh -V - Display openSSH version
 - ssh -Q HostKeyAlgorithms - Display the Host Key Algorithms supported
 - ssh -Q MACs - Display the Message Authentication Code algorithms supported
 - ssh -Q KexAlgorithms - Display the Key Exchange Algorithms supported.
 
-I created the following alias since I was checking often and on several machines:
+I created the following function that shows what this laptop's SSH supports since I was checking often and on several machines:
 
 ```bash
-alias mw-ssh='ssh -V && echo "" && echo HostKeyAlgorithms && ssh -Q HostKeyAlgorithms && echo "" && echo MACs && ssh -Q MACs && echo "" && echo KEXAlgorithms && ssh -Q KexAlgorithms'
+mw-ssh() {
+  ssh -V
+  (( $# )) || set -- cipher mac kex key sig
+  local q
+  for q in "$@"; do
+    printf '\n%s\n' "$q"
+    ssh -Q "$q"
+  done
+}
 ```
 
-I preface my custom aliases with "mw" so that I can type `mw-` and hit tab to display them.
+----------------------------------------------------------------
 
-This is the output on Ubuntu 25.04
+Add that to ~/.zshrc or your custom zsh aliases file.
+
+| Command | Lists | ssh_config setting it maps to |
+|---|---|---|
+| `mw-ssh cipher` | Encryption ciphers | `Ciphers` |
+| `mw-ssh mac` | Message authentication codes (HMAC and UMAC) | `MACs` |
+| `mw-ssh kex` | Key exchange algorithms | `KexAlgorithms` |
+| `mw-ssh key` | Key types: the kinds of keys ssh can load or create | none directly (what `ssh-keygen -t` uses) |
+| `mw-ssh sig` | Signature algorithms | `HostKeyAlgorithms` and `PubkeyAcceptedAlgorithms` |
+
+----------------------------------------------------------------
+
+!!! note
+    `mw-ssh` (`ssh -Q`) shows what your ssh client **supports**, not what it
+    **offers** by default. Legacy algorithms such as `diffie-hellman-group1-sha1`,
+    `hmac-md5` and `3des-cbc` are listed but stay off unless a `Host` entry
+    adds them with `+`. To see what ssh will actually offer a device:
+
+    ```bash
+    ssh -G <host> | grep -iE '^(ciphers|macs|kexalgorithms|hostkeyalgorithms|pubkeyacceptedalgorithms) '
+    ```
+
+----------------------------------------------------------------
+
+I preface my custom aliases/functions with "mw" so that I can type `mw-` and hit tab to display them. The `mw` represents my initials. Use something you find meaningful.
+
+----------------------------------------------------------------
+
+### What the laptop offers
+
+The `mw-ssh` function lists what this ssh client supports, not what it uses by for a specific host. Since OpenSSH reads the ~/.ssh/config and /etc/ssh/ssh_config files what it actually offers to a host can be different. If you create a host entry in ~/.ssh/config you can control what is offered.
+
+- **ssh -Q cipher** (what mw-ssh runs) lists every cipher your OpenSSH can use.
+- **ssh -G host** shows what ssh will offer to that host after reading your config.
+
+----------------------------------------------------------------
+
+Here is the ~/.ssh/config entry for `3850`
+
+```text
+Host 3850
+    HostName 3850.pu.pri
+    KexAlgorithms +diffie-hellman-group14-sha1
+    HostKeyAlgorithms +ssh-rsa
+    PubkeyAcceptedAlgorithms +ssh-rsa
+    IdentityFile ~/.ssh/id_rsa
+    AddKeysToAgent yes
+```
+
+----------------------------------------------------------------
+
+| Line | What it does | Why the 3850 needs it (`show ip ssh`) |
+|---|---|---|
+| `Host 3850` | The short name you type: `ssh 3850` | — |
+| `HostName 3850.pu.pri` | The real DNS name or IP address ssh connects to | — |
+| `KexAlgorithms +diffie-hellman-group14-sha1` | Adds group14-sha1 to the default key exchange list | `KEX Algorithms:diffie-hellman-group14-sha1` is the only one the switch offers, and OpenSSH 10 no longer offers it by default |
+| `HostKeyAlgorithms +ssh-rsa` | Accepts the switch's RSA host key signed with SHA-1 | `Hostkey Algorithms:ssh-rsa` is the switch's only host key algorithm |
+| `PubkeyAcceptedAlgorithms +ssh-rsa` | Allows your RSA key to sign with ssh-rsa when logging in | `Authentication Publickey Algorithms:x509v3-ssh-rsa,ssh-rsa`: the switch won't accept rsa-sha2-256 or rsa-sha2-512 |
+| `IdentityFile ~/.ssh/id_rsa` | The private key to log in with | Documents which key belongs to this device |
+| `AddKeysToAgent yes` | Adds the key to ssh-agent after the first use | You enter the key's passphrase once per session, not on every login |
+
+----------------------------------------------------------------
+
+Not needed, because OpenSSH's defaults already match the switch:
+
+- **Ciphers:** `aes256-ctr`, `aes192-ctr` and `aes128-ctr` are in the defaults.
+- **MACs:** `hmac-sha2-256` and `hmac-sha2-512` are in the defaults.
+- **`Protocol 2`:** OpenSSH ignores it; SSH-2 is the only protocol left.
+
+----------------------------------------------------------------
+
+Here is the `show ip ssh` on the host `3850`:
+
+```bash linenums='1' hl_lines='7'
+SSH Enabled - version 2.0
+Authentication methods:publickey,keyboard-interactive,password
+Authentication Publickey Algorithms:x509v3-ssh-rsa,ssh-rsa
+Hostkey Algorithms:ssh-rsa
+Encryption Algorithms:aes256-ctr,aes192-ctr,aes128-ctr
+MAC Algorithms:hmac-sha2-256,hmac-sha2-512
+KEX Algorithms:diffie-hellman-group14-sha1
+Authentication timeout: 120 secs; Authentication retries: 5
+Minimum expected Diffie Hellman key size : 4096 bits
+```
+
+----------------------------------------------------------------
+
+On line 7 you can see that ONLY diffie-hellman-group14-sha1 is available on the switch. That's because I removed diffie-hellman-group-exchange-sha1 as it's weaker than `group14` using `no ip ssh server algorithm kex diffie-hellman-group-exchange-sha1`.
+
+```text
+LAB_3850(config)#ip ssh server algorithm kex ?
+  diffie-hellman-group-exchange-sha1  DH_GRPX_SHA1 diffie-hellman key exchange algorithm
+  diffie-hellman-group14-sha1         DH_GRP14_SHA1 diffie-hellman key exchange algorithm
+```
+
+----------------------------------------------------------------
+
+Some useful commands to verify:
 
 ```bash
+ssh -G 3850 | grep -iE '^(ciphers|macs|kexalgorithms|hostkeyalgorithms|pubkeyacceptedalgorithms)
+ssh -v 3850 exit 2>&1 | grep -E 'Reading configuration|Applying options|kex: algorithm'
+grep -n -iE '^\s*(host|match|include|kexalgorithms)\b' ~/.ssh/config /etc/ssh/ssh_config /etc/ssh/ssh_config.d/* 2>/dev/null
+```
+
+----------------------------------------------------------------
+
+Here is what host `3850` is offered. Notice `diffie-hellman-group14-sha1` under `kexalgorithms`.
+
+```c# hl_lines='1'
+ssh -G 3850 | grep -iE '^(ciphers|macs|kexalgorithms|hostkeyalgorithms|pubkeyacceptedalgorithms)
+```
+
+**Command Output**
+
+- **ciphers** chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr
+- **hostkeyalgorithms** ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+- **kexalgorithms** mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,diffie-hellman-group-exchange-sha1,**diffie-hellman-group14-sha1**,diffie-hellman-group1-sha1
+- **macs** hmac-sha2-512,hmac-sha2-256,hmac-sha1,hmac-sha1-96
+pubkeyacceptedalgorithms ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+
+----------------------------------------------------------------
+
+This is the output of `mw-ssh` on Ubuntu 26.04
+
+```text hl_lines='1 4 16 34 51 67'
 mw-ssh
-OpenSSH_9.9p1 Ubuntu-3ubuntu3.1, OpenSSL 3.4.1 11 Feb 2025
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
 
-HostKeyAlgorithms
-ssh-ed25519
-ssh-ed25519-cert-v01@openssh.com
-sk-ssh-ed25519@openssh.com
-sk-ssh-ed25519-cert-v01@openssh.com
-ecdsa-sha2-nistp256
-ecdsa-sha2-nistp256-cert-v01@openssh.com
-ecdsa-sha2-nistp384
-ecdsa-sha2-nistp384-cert-v01@openssh.com
-ecdsa-sha2-nistp521
-ecdsa-sha2-nistp521-cert-v01@openssh.com
-sk-ecdsa-sha2-nistp256@openssh.com
-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com
-webauthn-sk-ecdsa-sha2-nistp256@openssh.com
-ssh-rsa
-ssh-rsa-cert-v01@openssh.com
-rsa-sha2-256
-rsa-sha2-256-cert-v01@openssh.com
-rsa-sha2-512
-rsa-sha2-512-cert-v01@openssh.com
+cipher
+3des-cbc
+aes128-cbc
+aes192-cbc
+aes256-cbc
+aes128-ctr
+aes192-ctr
+aes256-ctr
+aes128-gcm@openssh.com
+aes256-gcm@openssh.com
+chacha20-poly1305@openssh.com
 
-MACs
+mac
 hmac-sha1
 hmac-sha1-96
 hmac-sha2-256
@@ -107,7 +235,7 @@ hmac-md5-96-etm@openssh.com
 umac-64-etm@openssh.com
 umac-128-etm@openssh.com
 
-KEXAlgorithms
+kex
 diffie-hellman-group1-sha1
 diffie-hellman-group14-sha1
 diffie-hellman-group14-sha256
@@ -123,13 +251,43 @@ curve25519-sha256@libssh.org
 sntrup761x25519-sha512
 sntrup761x25519-sha512@openssh.com
 mlkem768x25519-sha256
+
+key
+ssh-ed25519
+ssh-ed25519-cert-v01@openssh.com
+sk-ssh-ed25519@openssh.com
+sk-ssh-ed25519-cert-v01@openssh.com
+ecdsa-sha2-nistp256
+ecdsa-sha2-nistp256-cert-v01@openssh.com
+ecdsa-sha2-nistp384
+ecdsa-sha2-nistp384-cert-v01@openssh.com
+ecdsa-sha2-nistp521
+ecdsa-sha2-nistp521-cert-v01@openssh.com
+sk-ecdsa-sha2-nistp256@openssh.com
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com
+ssh-rsa
+ssh-rsa-cert-v01@openssh.com
+
+sig
+ssh-ed25519
+sk-ssh-ed25519@openssh.com
+ecdsa-sha2-nistp256
+ecdsa-sha2-nistp384
+ecdsa-sha2-nistp521
+sk-ecdsa-sha2-nistp256@openssh.com
+webauthn-sk-ecdsa-sha2-nistp256@openssh.com
+ssh-rsa
+rsa-sha2-256
+rsa-sha2-512
 ```
 
 Notice there are no ssh-dss ciphers
 
+----------------------------------------------------------------
+
 This is the output on Ubuntu 24.04. You can see ssh-dss on lines 18-19.
 
-```bash linenums="1" hl_lines="18-19"
+```text hl_lines="1 4 18-19 27 45"
 mw-ssh
 OpenSSH_9.6p1 Ubuntu-3ubuntu13.12, OpenSSL 3.0.13 30 Jan 2024
 
@@ -190,6 +348,8 @@ curve25519-sha256@libssh.org
 sntrup761x25519-sha512@openssh.com
 ```
 
+----------------------------------------------------------------
+
 ### Locating devices with ssh-dss Host Key Algorithms
 
 You can use nmap to quickly scan devices and find those with ssh-dss ciphers.
@@ -202,7 +362,7 @@ Here is the output from the HPE 2920 in my garage:
 
 ----------------------------------------------------------------
 
-```bash linenums="1" hl_lines="13"
+```bash linenums="1" hl_lines="1 13"
 Nmap scan report for 2920-Garage.pu.pri (192.168.10.52)
 Host is up (0.0069s latency).
 
@@ -253,7 +413,7 @@ Here is a sample output:
 
 ----------------------------------------------------------------
 
-As you can see, devices 192.168.10.51-52 are using `ssh-dss` as the Host Key Algorithm. I have my network devices registered in DNS to it's easy to identify them. If you use MS Windows you can easily ask chatGPT to create a PowerShell script to read a spreadsheet of hostnames/IP addresses and create the DNS entries.
+As you can see, devices 192.168.10.50-52 are using `ssh-dss` as the Host Key Algorithm. I have my network devices registered in DNS to it's easy to identify them. If you use MS Windows you can easily ask chatGPT to create a PowerShell script to read a spreadsheet of hostnames/IP addresses and create the DNS entries.
 
 ----------------------------------------------------------------
 
@@ -273,7 +433,7 @@ HP-2920-24G-PoEP# sh ip ssh
   MACs    : hmac-sha1-96,hmac-md5,hmac-sha1,hmac-md5-96
 ```
 
-You can see from the ip ssh config that you can change the cipher and the MAC but not the Host Key Algorithm. FYI, HMAC is Hashed Message Authentication Code. All ssh MACs are actually HMACs.
+You can see from the `show ip ssh` output that you can change the cipher and the MAC but not the Host Key Algorithm. FYI, HMAC is Hashed Message Authentication Code. All ssh MACs are actually HMACs.
 
 ```bash linenums="1" hl_lines="2 5"
 HP-2920-24G-PoEP(config)# ip ssh
@@ -292,17 +452,17 @@ HP-2920-24G-PoEP(config)# ip ssh
 
 ## What Cryptographic Algorithms Should I use
 
-When building a configuration template for a deployment you should remove as many legacy ciphers as possible. As the US CISA pushes for more secure IT infrastructure you will find more customers running security scans after you deploy. It's better to pass a security scan than have to answer questions about why your expensive refresh failed a basic security audit.
+When building a configuration template for a deployment you should remove as many legacy ciphers as possible. As the US CISA pushes for more secure IT infrastructure you will find that customers running security scans after you deploy. It's better to pass a security scan than have to answer questions about why your expensive refresh failed a basic security audit.
 
-Since SSH is almost 30 years old there are a lot of ciphers available. But many are no longer secure. IoT manufacturers and network devices typically have a lot of ancient ciphers. Episode 209 of the [2.5 Admins](https://2.5admins.com/2-5-admins-209/) podcast titled: Faulty Defaults is worth listening to if any of this is new to you.
+Since SSH is almost 30 years old there are a lot of ciphers available. But many are no longer secure. IoT manufacturers and network devices typically have a lot of ancient ciphers. Episode 209 of the [2.5 Admins](https://2.5admins.com/2-5-admins-209/) podcast titled: `Faulty Defaults` is worth listening to if any of this is new to you.
 
-Asking which ciphers are secure is like asking "Is Mac better than Windows?" Context—and switch firmware—matter. Quantum computing doesn't break symmetric encryption the way it breaks RSA or Diffie-Hellman, so updating for a post-quantum world is mostly about **key exchange**, **key sizes**, and **agility**:
+Asking which ciphers are secure is like asking "Is Mac better than Windows?" Context and available switch firmware matter. Quantum computing doesn't break symmetric encryption the way it breaks RSA or Diffie-Hellman, so updating for a post-quantum world is mostly about **key exchange**, **key sizes**, and **agility**:
 
-- **Don't use any encryption with CBC in the name.** For example, `aes128-cbc` or `aes256-cbc`. The CBC means `cipher block chaining`, and **PCI** will fail you if it finds it.
+- **Don't use any encryption with CBC in the name.** For example, `aes128-cbc` or `aes256-cbc`. The CBC means `cipher block chaining`, and **PCI** will fail you if it finds a `CBC` cipher.
 - **Prefer AEAD encryption over plain CTR.** Use `aes256-gcm@openssh.com` or `chacha20-poly1305@openssh.com` when supported, as authenticated encryption handles confidentiality and integrity together. `aes256-ctr` remains an acceptable fallback on older switch images.
 - **Don't use a MAC with SHA1 or MD5 in the name.** Avoid `hmac-sha1` and `hmac-md5` whenever possible.
 - **Do use a MAC with SHA2 in the name.** Use `hmac-sha2-256` or `hmac-sha2-512` (or their Encrypt-then-MAC variants, `hmac-sha2-256-etm@openssh.com` and `hmac-sha2-512-etm@openssh.com`, when supported).
-- **Upgrade your Key Exchange Algorithm (KEX) for "harvest now, decrypt later" threats.** Don't use any KEX with SHA1 in the name (for example, `diffie-hellman-group1-sha1`). Classical Diffie-Hellman and plain ECDH are the primary quantum targets. Where supported, prefer hybrid post-quantum KEX such as `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com`—both are already showing up in modern Ubuntu/OpenSSH builds (`ssh -Q KexAlgorithms`).
+- **Upgrade your Key Exchange Algorithm (KEX) for "harvest now, decrypt later" threats.** Don't use any KEX with SHA1 in the name (for example, `diffie-hellman-group1-sha1`). Classical Diffie-Hellman and plain ECDH are the primary quantum targets. Where supported, prefer hybrid post-quantum KEX such as `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com`. Both are already showing up in modern Ubuntu/OpenSSH builds (`ssh -Q KexAlgorithms`).
 - **Don't use a HostKeyAlgorithm with `dss` in the name.** `ssh-dss` is an SSH v2 algorithm that OpenSSH 9.8 disabled by default and OpenSSH 10.0 removed completely. You will have to use ssh-rsa on most older network gear. On modern gear, use `ssh-ed25519`, `rsa-sha2-512`, or `rsa-sha2-256`, and watch vendor roadmaps for FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) host/certificate support.
 
 ----------------------------------------------------------------
@@ -318,13 +478,17 @@ You can do a search on the Internet for current algorithms. But, you will find t
 
 ### Separating "AI Cracks Crypto" Headlines from Switch Reality
 
-If you've been bombarded with headlines claiming "AI cracked encryption," take a breath—and don't blindly nuke your management access based on a LinkedIn post. Late-2026 advisories and vendor statements tied AI-assisted math research and post-quantum (PQC) urgency together, sparking plenty of alarm even as government and independent assessments noted there is no immediate, widespread break of production crypto in the wild.
+If you've been bombarded with headlines claiming "AI cracked encryption," take a breath—and don't blindly nuke your management access based on a LinkedIn post. The November/December 2026 advisories and vendor statements tied AI-assisted math research and post-quantum (PQC) urgency together, sparking plenty of alarm even as government and independent assessments noted there is no immediate, widespread break of production crypto in the wild.
 
 For a network engineer, the translation is straightforward:
 
 - **Treat "AI broke crypto" as a roadmap trigger, not an emergency outage:** Even when executives call the shift urgent or float labels like "post-AI," you still have to live with vendor release trains, FIPS modes, and hardware limits.
 - **Fix what is actually broken on the box first:** Before chasing bleeding-edge KEX drafts, kill `ssh-dss`, retire SHA-1/MD5 MACs, drop CBC modes where the platform allows, and stop leaving wildcard legacy fallbacks in `~/.ssh/config`.
 - **Verify negotiation before locking yourself out:** Run `ssh -Q` / `ssh -G` / `ssh -vvvv` and keep console or out-of-band access handy whenever you tighten algorithms on switches.
+
+----------------------------------------------------------------
+
+
 
 ----------------------------------------------------------------
 
