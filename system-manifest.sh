@@ -95,10 +95,11 @@ have nala    && cap "nala history"      "$OUTDIR/packages/nala-history.txt"  nal
 have snap    && cap "snap packages"     "$OUTDIR/packages/snap.txt"          snap list
 have flatpak && cap "flatpak apps"      "$OUTDIR/packages/flatpak.txt"       flatpak list --app --columns=application,name
 
-# Homebrew — Brewfile is the one-shot restore artifact
+# Homebrew — Brewfile is the restore artifact. Newer Homebrew also writes
+# flatpak and vscode lines into it: restore only the tap/brew lines.
 if have brew; then
   brew bundle dump --force --file="$OUTDIR/packages/Brewfile" >/dev/null 2>&1 \
-    && echo "  [ok]   Brewfile (taps+formulae+casks) -> packages/Brewfile"
+    && echo "  [ok]   Brewfile (taps+formulae+flatpak+vscode) -> packages/Brewfile"
   cap "brew leaves (top-level)" "$OUTDIR/packages/brew-leaves.txt" brew leaves --installed-on-request
 fi
 
@@ -109,6 +110,18 @@ have pip3  && cap "pip3 (system)"    "$OUTDIR/packages/pip3-freeze.txt" pip3 fre
 have cargo && cap "cargo installed"  "$OUTDIR/packages/cargo.txt"       cargo install --list
 have npm   && cap "npm global"       "$OUTDIR/packages/npm-global.txt"  npm ls -g --depth=0
 have go    && cap "go version"       "$OUTDIR/packages/go-version.txt"  go version
+
+# Every command on your PATH, however it was installed. After the reinstall,
+# diff this against the new machine to find anything the package lists missed.
+if have zsh; then
+  zsh -ic 'for c in ${(ko)commands}; do print -r -- "$c	${commands[$c]}"; done' 2>/dev/null \
+    | grep -P '^\S+\t/' | LC_ALL=C sort -u > "$OUTDIR/packages/commands-paths.txt"
+else
+  compgen -c | while read -r c; do p=$(type -P "$c") && printf '%s\t%s\n' "$c" "$p"; done \
+    | LC_ALL=C sort -u > "$OUTDIR/packages/commands-paths.txt"
+fi
+cut -f1 "$OUTDIR/packages/commands-paths.txt" | LC_ALL=C sort -u > "$OUTDIR/packages/commands.txt"
+echo "  [ok]   commands on PATH ($(wc -l < "$OUTDIR/packages/commands.txt")) -> packages/commands.txt, commands-paths.txt"
 
 # ---------------------------------------------------------------------------
 sec "Dev tooling"
@@ -349,8 +362,9 @@ cat > "$OUTDIR/REINSTALL-NOTES.md" <<'NOTES'
 
 1. APT packages (review first; some may be renamed in the new release)
        xargs -a $M/packages/apt-manual.txt sudo apt install -y
-2. Homebrew
-       brew bundle install --file=$M/packages/Brewfile
+2. Homebrew (tap/brew lines only; the Brewfile also lists Flatpaks and VS Code extensions)
+       grep -E '^(tap|brew) ' $M/packages/Brewfile > /tmp/Brewfile.brew
+       brew bundle install --file=/tmp/Brewfile.brew
 3. VS Code extensions
        while read -r ext; do code --install-extension "$ext"; done < $M/dev/vscode-extensions.txt
 4. SSH keys
@@ -368,6 +382,20 @@ cat > "$OUTDIR/REINSTALL-NOTES.md" <<'NOTES'
 9. APT sources: reference only (codename changes). Re-add third-party repos.
 10. libvirt: copy qcow2 images back, then
        sudo virsh define $M/kvm/<vm>.xml
+11. Fonts (before opening apps):
+       sudo tar xzf $M/system/fonts-usr-local.tgz -C /usr/local/share && sudo fc-cache -f
+12. Native installs (not in any package list): see packages/native-tools.txt and
+    system/non-package-installs.txt (Claude Code, Tailscale, Ollama, ...).
+    Claude Code settings: dev/claude/ -> ~/.claude/  (log in fresh)
+    Ollama models: packages/ollama.txt
+13. Local systemd units: system/systemd-local/ -> /etc/systemd/system/, then
+       sudo systemctl daemon-reload && sudo systemctl enable --now <unit>
+14. Flatpak overrides: system/flatpak-overrides/ ; Samba: system/smb.conf
+15. Audit: commands on the old machine that the new one lacks
+       print -rl -- ${(ko)commands} | LC_ALL=C sort -u > /tmp/cmds-new.txt
+       LC_ALL=C comm -23 $M/packages/commands.txt /tmp/cmds-new.txt
+   packages/commands-paths.txt shows where each one lived (/home/linuxbrew = brew,
+   /snap/bin = snap, /usr/local or ~/.local = installed by hand).
 NOTES
 echo "  [ok]   REINSTALL-NOTES.md"
 
@@ -378,10 +406,11 @@ cat <<EOF
 
 Manifest complete: $OUTDIR  ($SIZE)
 
-  SENSITIVE/  holds WiFi PSKs, ssh keys and ssh config.
-              Keep it off cloud drives.
+  SENSITIVE/  holds WiFi PSKs, ssh keys and ssh config; shell/ holds your .zshrc.
+              Keep both off cloud drives.
 
 Already written to $DEST — nothing to copy off.
-Still to do before the wipe: copy the VM disks (kvm/copy-vm-disks.sh) and
-check them, then verify the ssh tarball:  tar tzvf SENSITIVE/ssh-keys.tgz
+Still to do before the wipe: copy the VM disks compacted
+(sudo qemu-img convert -p -O qcow2 <src> <backup>/vm-images/<vm>.qcow2) and check them,
+then verify the ssh tarball:  tar tzvf SENSITIVE/ssh-keys.tgz
 EOF
