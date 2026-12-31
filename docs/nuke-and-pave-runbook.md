@@ -56,18 +56,37 @@ Plugged-in drives are automounted by the desktop under `/media/$USER/<label>`, o
 
 An unverified image isn't a rollback. A clean save log only proves the image was written; Clonezilla's restorable check proves it can be read back. These steps work for any Clonezilla backup.
 
-1. Take a full-disk image of the OS disk with Clonezilla live (**device-image → savedisk**). At the end, choose **reboot** or **cmd**, not poweroff, so you can read the final messages.
+1. Take a full-disk image of the OS disk with Clonezilla live (**device-image → savedisk**).
 2. Read the save log. In the image folder on the Clonezilla drive:
 
     ```bash
-    IMG=$(findmnt -n -o TARGET -S LABEL=<clonezilla-drive-label>)/<image-folder>
+    IMG="$(findmnt -n -o TARGET -S LABEL=<clonezilla-drive-label>)/<image-folder>"
     grep -iE 'restorable|succe|fail|error' "$IMG"/clonezilla-img
     ```
 
-    You want `Partclone successfully cloned` for every partition and `The operation has completed successfully`. The `If this action fails or hangs, check:` lines are boilerplate.
+3. A complete example
 
-3. If there are no `restorable` lines, the post-save check didn't run. Run it now. Boot Clonezilla live (any machine works, because the check only reads the image), then **device-image → local\_dev**. Pick the Clonezilla drive by size and model, browse to the image folder, then **Beginner → chk-img-restorable** and select the image. It reads the entire image, which takes about 2.5 hours for \~300G over USB-C.
-4. Confirm the final message says the check completed successfully.
+   ```bash linenums='1' hl_lines='2 4 5 7 9 12'
+   ┌─[mhubbard@1S1K-G5] - [/media/mhubbard/Clone-backu/G5-2026-12-28-04] - [10054]
+   └─[$] IMG="$(findmnt -n -o TARGET -S LABEL=Clone-backu)/G5-2026-12-28-04"
+   ┌─[mhubbard@1S1K-G5] - [/media/mhubbard/Clone-backu/G5-2026-12-28-04] - [10055]
+   └─[$] echo $IMG
+   /media/mhubbard/Clone-backu/G5-2026-12-28-04
+   ┌─[mhubbard@1S1K-G5] - [/media/mhubbard/Clone-backu/G5-2026-12-28-04] - [10056]
+   └─[$] grep -iE 'restorable|succe|fail|error' "$IMG"/clonezilla-img
+   If this action fails or hangs, check:
+   Partclone successfully cloned the device (/dev/nvme0n1p1) to the image (-)
+   If this action fails or hangs, check:
+   Partclone successfully cloned the device (/dev/nvme0n1p2) to the image (-)
+   The operation has completed successfully.
+   ```
+
+----------------------------------------------------------------
+
+ You want `Partclone successfully cloned` for every partition and `The operation has completed successfully`. The `If this action fails or hangs, check:` lines are boilerplate.
+
+1. If there are no `restorable` lines, the post-save check didn't run. Run it now. Boot Clonezilla live (any machine works, because the check only reads the image), then **device-image → local\_dev**. Pick the Clonezilla drive by size and model, browse to the image folder, then **Beginner → chk-img-restorable** and select the image. It reads the entire image, which takes about 2.5 hours for \~300G over USB-C.
+2. Confirm the final message says the check completed successfully.
 
 Don't verify with Ubuntu's `partclone.chkimg`. Images made by a newer Clonezilla use a checksum format that Ubuntu's older partclone can't read. It fails with `Unknown checksum mode`, which says nothing about the image itself. `Info-packages.txt` in the image folder shows which partclone version wrote it.
 
