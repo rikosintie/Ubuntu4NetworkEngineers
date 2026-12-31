@@ -29,7 +29,7 @@ Secure Shell (SSH) has always been an open source project. It was originally rel
 
 OpenSSH was released in 1999 by the [OpenBSD](https://en.wikipedia.org/wiki/OpenBSD) project. Most network devices supports SSH V1 and V2. V1 has been deprecated and V2 was released in 2006. On network devices if you do a `show ip ssh` command you might see `SSH Enabled - version 1.99` which means both V1 and V2 are enabled. What you want to see is `SSH Enabled - version 2.0` meaning V1 is disabled.
 
-The open source communities for ssh and ssl are moving rapidly to drop support for legacy ciphers.
+The open source communities for ssh and ssl are moving rapidly to drop support for legacy ciphers. OpenSSH 9.9p1 and above dropped support for `Hostkey Algorithm` `rsa-dss`. Any legacy switch that only has `rsa-dss` will not connect to a machine running OpenSSH 9.9p1 or later.
 
 !!! Warning
     Ubuntu 25.04 includes openSSH 9.9p1 which dropped support for ssh-dss! Any device that uses ssh-dss for the Host Key Algorithm will not connect.
@@ -540,7 +540,7 @@ ssh maximum-auth-attempts 5
 
 ----------------------------------------------------------------
 
-The Aruba CX firmware has rock solid cryptographic algorithms out of the box. See [Reference SSH History](#references-ssh-history) in the references below for the exact algorithms. For a table of ssh server commands, see the [Aruba CX SSH server commands](#aruba-cx-ssh-server-commands) below.
+The Aruba CX firmware has rock solid cryptographic algorithms out of the box. See [Reference SSH History](#ssh-history) in the references below for the exact algorithms. For a table of ssh server commands, see the [Aruba CX SSH server commands](#aruba-cx-ssh-server-commands) below.
 
 ----------------------------------------------------------------
 
@@ -591,7 +591,7 @@ set system services ssh hostkey-algorithm ssh-ed25519
 
 ----------------------------------------------------------------
 
-### References SSH History
+### References SSH History { #ssh-history }
 
 - [Secure Shell Wikipedia](https://en.wikipedia.org/wiki/Secure_Shell)
 - [Top 20 OpenSSH Server Best Security Practices](https://www.cyberciti.biz/tips/linux-unix-bsd-openssh-server-best-practices.html)
@@ -661,7 +661,7 @@ Connection to 192.168.10.253 closed by remote host.
 
 ----------------------------------------------------------------
 
-### Network Devices with legacy ciphers
+### Network Devices with legacy ciphers { #legacy-ciphers }
 
 One problem for a network engineer is that newer versions of the OpenSSH client don’t allow weak crypto by default and most network devices have weak ciphers by default. If you are connecting to network devices from a modern version of Mac/Linux you will probably get an error and the connection will fail. You will have to customize the `~/.ssh/config` file to add the ciphers needed.
 
@@ -1084,7 +1084,7 @@ The OpenSSH client allows you to create custom SSH keys. You can create as many 
 
 `~/.ssh/customer1/`
 
-See the section [Network Devices with legacy ciphers](#network-devices-with-legacy-ciphers) for an example of how to add a key to a device profile.
+See the section [Network Devices with legacy ciphers](#legacy-ciphers) for an example of how to add a key to a device profile.
 
 My current recommended public-key signing algorithm is Dan Bernstein's ED25519. To create a set of keys using ed25519, run the following in the terminal from the ~/.ssh directory:
 
@@ -2429,7 +2429,7 @@ Any host reached with plain `ssh user@host` now negotiates modern key-exchange a
 
 ----------------------------------------------------------------
 
-### 2. Create Per-Customer or Legacy Configs for `-F`
+### 2. Create Per Customer configs { #per-customer }
 
 I recommend creating a custom `~/.ssh/customers` directory and creating entries for each customer.
 
@@ -2584,3 +2584,91 @@ To inspect what was actually negotiated during a live session:
 ```sh
 ssh -vvv -F ~/.ssh/customers/acme/acme.conf mhubbard@192.168.10.253 2>&1 | grep -E "kex:|banner|EXT_INFO|cipher|MAC"
 ```
+
+----------------------------------------------------------------
+
+## Cryptography explained
+
+Crypto terms can be confusing. The following table lists the terms that you will see if you run `show ip ssh` on a cisco switch.
+
+----------------------------------------------------------------
+
+### Common cipher terms
+
+| SSH Term | Plain-English Explanation | Why Legacy `+` Overrides Are Needed |
+| :--- | :--- | :--- |
+| **Encryption Algorithms** (Ciphers) | Scrambles the SSH session traffic after login so anyone capturing packets on the network cannot read commands or passwords. | Switches often only support `aes128-ctr`, `aes192-ctr`, or `aes256-ctr` (which OpenSSH still enables by default), whereas very old devices may rely on deprecated `3des-cbc` or `aes*-cbc` ciphers. |
+| **KEX Algorithms** (Key Exchange) | Lets your laptop and the switch securely generate a shared secret key over an untrusted network before encryption begins. | Modern OpenSSH disables SHA-1 key exchanges (`diffie-hellman-group14-sha1`, `group-exchange-sha1`, `group1-sha1`) due to collision weaknesses, so `+` re-enables them for older switches. |
+| **MAC Algorithms** (Message Authentication Code) | Adds a cryptographic checksum to every packet to prove the data was not altered or corrupted in transit. | Modern OpenSSH defaults to SHA-2 MACs (`hmac-sha2-256`/`512`) and disables legacy `hmac-sha1` and `hmac-sha1-96`, requiring `+` to negotiate integrity checks with older switches. |
+| **Hostkey Algorithms** | Verifies the switch's identity using its unique public key so your SSH client knows it is connecting to the real switch and not a spoofed device. | OpenSSH 8.8+ disabled SHA-1 RSA host key signatures (`ssh-rsa`) by default, so `HostKeyAlgorithms +ssh-rsa` allows your client to verify older switches that lack `rsa-sha2-256`/`512`. |
+| **Authentication Publickey** | Proves your identity to the switch using your private SSH key instead of typing a password. | Modern OpenSSH disables SHA-1 signatures for RSA user keys (`ssh-rsa`) by default, so `PubkeyAcceptedAlgorithms +ssh-rsa` lets your client sign login challenges for older IOS devices. |
+
+----------------------------------------------------------------
+
+### `show ip ssh` on a Cisco
+
+| show ip ssh                         |                                         |
+|-------------------------------------|-----------------------------------------|
+| SSH Enabled version            |   2.0                                    |
+| Authentication methods              | publickey,keyboard-interactive,password |
+| Authentication Publickey Algorithms | x509v3-ssh-rsa,ssh-rsa                  |
+| Hostkey Algorithms                  | ssh-rsa                                 |
+| Encryption Algorithms               | aes256-ctr,aes192-ctr,aes128-ctr        |
+| MAC Algorithms                      | hmac-sha2-256,hmac-sha2-512             |
+| KEX Algorithms                      | diffie-hellman-group14-sha1             |
+
+----------------------------------------------------------------
+
+### `show ip ssh` HPE
+
+| 2920-24G# sh ip ssh       |                                                                                                        |                     |         |
+|---------------------------|--------------------------------------------------------------------------------------------------------|---------------------|---------|
+| SSH Enabled - version | 2.0                                                                                                     |                     |         |
+| SSH Enabled               | Yes                                                                                                    | Secure Copy Enabled | No      |
+| TCP Port Number           | 22                                                                                                     | Timeout (Sec)       | 120     |
+| Rekey Enabled             | No                                                                                                     | Rekey Time          | 60      |
+|                           |                                                                                                        | Rekey Volume (KB)   | 1048576 |
+| Host Key Type             | DSA                                                                                                    | Host Key/Curve Size | 1024    |
+| Ciphers                   | aes256-ctr,aes256-cbc,rijndael-cbc@lysator.liu.se,aes192-ctr,aes192-cbc,aes128-ctr,aes128-cbc,3des-cbc |                     |         |
+| MACs                      | hmac-sha1-96,hmac-md5,hmac-sha1,hmac-md5-96                                                            |                     |         |
+
+----------------------------------------------------------------
+
+HPE lists the `Host Key Type` as `dsa`. That is `ssh-dss` in most documentation.
+
+```bash linenums='1' hl_lines='1'
+cssh acme 192.168.10.52
+Unable to negotiate with 192.168.10.52 port 22: no matching host key type found. Their offer: ssh-dss
+
+```
+
+----------------------------------------------------------------
+
+### Where current OpenSSH fails
+
+| `show ip ssh`  | Switch Offers | OpenSSH Client Config |
+| :--- | :--- | :--- |
+| **Encryption Algorithms** | `aes128-ctr`, `aes192-ctr`, `aes256-ctr` | **No directive needed.** All three CTR ciphers are enabled by default in OpenSSH. |
+| **KEX Algorithms** | `diffie-hellman-group-exchange-sha1`, `diffie-hellman-group14-sha1` | **`KexAlgorithms +diffie-hellman-group-exchange-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1`** — Appends legacy SHA-1 key exchange algorithms in `Host *` while keeping modern KEX defaults first. |
+| **MAC Algorithms** | `hmac-sha1`, `hmac-sha1-96` | **`MACs +hmac-sha1,hmac-sha1-96`** — Required because modern OpenSSH disables SHA-1 MACs by default. |
+| **Hostkey Algorithms** | `ssh-rsa` | **`HostKeyAlgorithms +ssh-rsa`** — Required because modern OpenSSH disables SHA-1 `ssh-rsa` host keys by default. |
+| **Authentication Publickey** | `x509v3-ssh-rsa`, `ssh-rsa` | **`PubkeyAcceptedAlgorithms +ssh-rsa`** — Required so OpenSSH can sign with your RSA key using SHA-1. |
+
+----------------------------------------------------------------
+
+### Troubleshooting
+
+| OpenSSH Error Message | Root Cause | `~/.ssh/config` Fix |
+| :--- | :--- | :--- |
+| `Unable to negotiate with <IP>: no matching key exchange method found. Their offer: diffie-hellman-group14-sha1...` | The switch only supports legacy SHA-1 Diffie-Hellman key exchange methods disabled in modern OpenSSH. | `KexAlgorithms +diffie-hellman-group14-sha1,diffie-hellman-group-exchange-sha1,diffie-hellman-group1-sha1` |
+| `Unable to negotiate with <IP>: no matching host key type found. Their offer: ssh-rsa` | OpenSSH 8.8+ disables SHA-1 RSA host key signatures (`ssh-rsa`) by default. `ssh-dss` is completely gone. | `HostKeyAlgorithms +ssh-rsa` |
+| `Unable to negotiate with <IP>: no matching MAC found. Their offer: hmac-sha1,hmac-sha1-96` | The switch only advertises legacy SHA-1 Message Authentication Codes. | `MACs +hmac-sha1,hmac-sha1-96` |
+| `Unable to negotiate with <IP>: no matching cipher found. Their offer: aes128-cbc,3des-cbc...` | The switch only supports deprecated CBC-mode block ciphers (usually older IOS 12.x/15.0 builds). | `Ciphers +aes128-cbc,aes192-cbc,aes256-cbc,3des-cbc` |
+| `Permission denied (publickey)` (or `Too many authentication failures`) | OpenSSH is offering too many keys from `ssh-agent` or rejecting SHA-1 RSA user key signatures (`ssh-rsa`). | Add `IdentityFile ~/.ssh/<key>`, `IdentitiesOnly yes`, and `PubkeyAcceptedAlgorithms +ssh-rsa` |
+| `WARNING: UNPROTECTED PRIVATE KEY FILE!` | The private key file permissions are readable by group or other users (`644` instead of `600`). | Run `chmod 600 ~/.ssh/<private_key>` |
+
+----------------------------------------------------------------
+
+#### Too many authentication failures
+
+This one can be throw you off. I seems like you typed the password too many times but you only typed it once. You can use `ssh -vvvv user@host` to see the keys being offered. That is another reason to set up the [~/.ssh/customers](#per-customer) directory and keep keys separated by customer.
