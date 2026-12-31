@@ -72,6 +72,9 @@ theme:
       primary: teal
       accent: lime
 
+validation:
+  anchors: warn
+
 plugins:
     - social
     - search
