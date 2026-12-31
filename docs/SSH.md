@@ -113,7 +113,22 @@ The `mw-ssh` function lists what this ssh client supports, not what it uses by f
 
 ----------------------------------------------------------------
 
-Here is the ~/.ssh/config entry for `3850`
+Here is the `~/.ssh/config` entry for `3850` without a `+`:
+
+```text
+Host 3850
+    HostName 3850.pu.pri
+    KexAlgorithms diffie-hellman-group14-sha1
+    HostKeyAlgorithms ssh-rsa
+    PubkeyAcceptedAlgorithms ssh-rsa
+    IdentityFile ~/.ssh/id_rsa
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+```
+
+----------------------------------------------------------------
+
+Here is the `~/.ssh/config` entry for `3850` with a `+`:
 
 ```text
 Host 3850
@@ -122,6 +137,7 @@ Host 3850
     HostKeyAlgorithms +ssh-rsa
     PubkeyAcceptedAlgorithms +ssh-rsa
     IdentityFile ~/.ssh/id_rsa
+    IdentitiesOnly yes
     AddKeysToAgent yes
 ```
 
@@ -131,11 +147,20 @@ Host 3850
 |---|---|---|
 | `Host 3850` | The short name you type: `ssh 3850` | — |
 | `HostName 3850.pu.pri` | The real DNS name or IP address ssh connects to | — |
-| `KexAlgorithms +diffie-hellman-group14-sha1` | Adds group14-sha1 to the default key exchange list | `KEX Algorithms:diffie-hellman-group14-sha1` is the only one the switch offers, and OpenSSH 10 no longer offers it by default |
-| `HostKeyAlgorithms +ssh-rsa` | Accepts the switch's RSA host key signed with SHA-1 | `Hostkey Algorithms:ssh-rsa` is the switch's only host key algorithm |
-| `PubkeyAcceptedAlgorithms +ssh-rsa` | Allows your RSA key to sign with ssh-rsa when logging in | `Authentication Publickey Algorithms:x509v3-ssh-rsa,ssh-rsa`: the switch won't accept rsa-sha2-256 or rsa-sha2-512 |
-| `IdentityFile ~/.ssh/id_rsa` | The private key to log in with | Documents which key belongs to this device |
+| `KexAlgorithms diffie-hellman-group14-sha1` | Replaces the default key exchange list with group14-sha1 only | `KEX Algorithms:diffie-hellman-group14-sha1` is the only one the switch offers, and OpenSSH 10 no longer offers it by default |
+| `HostKeyAlgorithms ssh-rsa` | Accepts only an `ssh-rsa` host key (RSA signed with SHA-1) | `Hostkey Algorithms:ssh-rsa` is the switch's only host key algorithm |
+| `PubkeyAcceptedAlgorithms ssh-rsa` | Signs your RSA key only with `ssh-rsa` (SHA-1) when logging in | `Authentication Publickey Algorithms:x509v3-ssh-rsa,ssh-rsa`: the switch won't accept `rsa-sha2-256` or `rsa-sha2-512` |
+| `IdentityFile ~/.ssh/id_rsa` | The private key to log in with | Use a separate key per customer (e.g. `~/.ssh/customers/<customer>`): if one customer is breached, that key can't be used at your other customers |
+| `IdentitiesOnly yes` | Offers only the `IdentityFile` key, not every key in ssh-agent | Keeps your other customers' keys from being shown to this device, and stays under the switch's limit of 5 authentication attempts |
 | `AddKeysToAgent yes` | Adds the key to ssh-agent after the first use | You enter the key's passphrase once per session, not on every login |
+
+----------------------------------------------------------------
+
+!!! note "With or without `+`"
+    `KexAlgorithms +diffie-hellman-group14-sha1` **adds** to ssh's default list.
+    `KexAlgorithms diffie-hellman-group14-sha1` **replaces** it. Replacing offers
+    only what the device supports, but if a firmware upgrade adds stronger
+    algorithms, ssh won't use them until you update the entry. For old, unsupported firmware I don't use the `+` because there will never be a firmware upgrade and it makes the exchange a few hundred bytes shorter.
 
 ----------------------------------------------------------------
 
@@ -479,6 +504,8 @@ You can do a search on the Internet for current algorithms. But, you will find t
 ### Separating "AI Cracks Crypto" Headlines from Switch Reality
 
 If you've been bombarded with headlines claiming "AI cracked encryption," take a breath—and don't blindly nuke your management access based on a LinkedIn post. The November/December 2026 advisories and vendor statements tied AI-assisted math research and post-quantum (PQC) urgency together, sparking plenty of alarm even as government and independent assessments noted there is no immediate, widespread break of production crypto in the wild.
+
+The [Defensive Security Podcast - AI vs Encryption](https://pca.st/episode/4171ffed-0d88-4ff4-b36b-640fec9c8e4e) and [Defensive Security Podcast - AI Breaks Encryption? Not So Fast](https://pca.st/episode/18ae9c20-5531-4322-9f9a-369e9d41220b) are two great Podcasts explaining what AI actually did. The URLs are for Pocketcasts. It's available on IOS and Android.
 
 For a network engineer, the translation is straightforward:
 
@@ -2379,16 +2406,21 @@ A cleaner field pattern is **secure by default, explicit opt-in for customer/leg
 
 Remove global `Host *` legacy overrides from `~/.ssh/config`. Leave only modern defaults and any narrow, intentional per-host aliases you use regularly (for example, a lab switch).
 
+!!! warning
+    Create backups of your `~/.ssh/confg` and `/etc/ssh/sshd_config` config files. When upgrading, Ubuntu will offer to overwrite it with the default of the new version. If you aren't paying attention it's easy to hit "y" and overwrite. Use `cp ~/.ssh/config ~/.ssh/config.bak` and `sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak` to create a backup.
+
 ```sshconfig
 # ~/.ssh/config
 # No global Host * legacy KEX/MAC/HostKey overrides here.
 
 Host 3850
     HostName 3850.pu.pri
-    HostKeyAlgorithms +ssh-rsa
-    PubkeyAcceptedAlgorithms +ssh-rsa
-    KexAlgorithms +diffie-hellman-group14-sha1
+    KexAlgorithms diffie-hellman-group14-sha1
+    HostKeyAlgorithms ssh-rsa
+    PubkeyAcceptedAlgorithms ssh-rsa
     IdentityFile ~/.ssh/id_rsa
+    IdentitiesOnly yes
+    AddKeysToAgent yes
 ```
 
 Any host reached with plain `ssh user@host` now negotiates modern key-exchange algorithms, ciphers, MACs, and host-key signatures unless explicitly scoped to a specific `Host` block.
@@ -2396,6 +2428,8 @@ Any host reached with plain `ssh user@host` now negotiates modern key-exchange a
 ----------------------------------------------------------------
 
 ### 2. Create Per-Customer or Legacy Configs for `-F`
+
+I recommend creating a custom `~/.ssh/configs` directory and creating entries for each customer.
 
 Store customer or legacy-fleet overrides in a dedicated directory `~/.ssh/configs/`:
 
@@ -2412,12 +2446,15 @@ Host *
     HostKeyAlgorithms +ssh-rsa
     PubkeyAcceptedAlgorithms +ssh-rsa
     UserKnownHostsFile ~/.ssh/known_hosts_acme
+    IdentityFile ~/.ssh/configs/acme_id_rsa
+    IdentitiesOnly yes
+    AddKeysToAgent yes
 ```
 
 Connect using `-F`:
 
 ```sh
-ssh -F ~/.ssh/configs/acme.conf mhubbard@192.168.10.253
+ssh -F ~/.ssh/configs/acme.conf mhubbard@10.100.130.253
 ```
 
 > **Note:** Passing `-F` causes OpenSSH to ignore `~/.ssh/config` completely. If you want shared settings (such as `User`, `ControlMaster`, or `ServerAliveInterval`) in your customer configs, either place them in the customer file or pull them in with an `Include` directive.
