@@ -29,7 +29,7 @@ Secure Shell (SSH) has always been an open source project. It was originally rel
 
 OpenSSH was released in 1999 by the [OpenBSD](https://en.wikipedia.org/wiki/OpenBSD) project. Most network devices supports SSH V1 and V2. V1 has been deprecated and V2 was released in 2006. On network devices if you do a `show ip ssh` command you might see `SSH Enabled - version 1.99` which means both V1 and V2 are enabled. What you want to see is `SSH Enabled - version 2.0` meaning V1 is disabled.
 
-The open source communities for ssh and ssl are moving rapidly to drop support for legacy ciphers. OpenSSH 9.9p1 and above dropped support for `Hostkey Algorithm` `rsa-dss`. Any legacy switch that only has `rsa-dss` will not connect to a machine running OpenSSH 9.9p1 or later.
+The open source communities for ssh and ssl are moving rapidly to drop support for legacy ciphers. OpenSSH 9.9p1 and above dropped support for `Hostkey Algorithm` `rsa-dss`. Any legacy switch that only has `rsa-dss` will not connect to a machine running OpenSSH 9.9p1 or later. I have a [table of cryptography terms](#crypto-explained) if this is new to you.
 
 !!! Warning
     Ubuntu 25.04 includes openSSH 9.9p1 which dropped support for ssh-dss! Any device that uses ssh-dss for the Host Key Algorithm will not connect.
@@ -141,12 +141,12 @@ Host 3850
     AddKeysToAgent yes
 ```
 
-See [Secure by Default](#secure-by-default) for setting up a Network Engineering laptop for use at multiple customers.
+See [Secure by Default](#secure-default) for setting up a Network Engineering laptop for use at multiple customers. The same principle applies to a Jumpbox. If it has access to devices with modern crypto and legacy you should create the "customers" directory for the legacy devices.
 
 ----------------------------------------------------------------
 
 | Line | What it does | Why the 3850 needs it (`show ip ssh`) |
-|---|---|---|
+| --- | --- | --- |
 | `Host 3850` | The short name you type: `ssh 3850` | — |
 | `HostName 3850.pu.pri` | The real DNS name or IP address ssh connects to | — |
 | `KexAlgorithms diffie-hellman-group14-sha1` | Replaces the default key exchange list with group14-sha1 only | `KEX Algorithms:diffie-hellman-group14-sha1` is the only one the switch offers, and OpenSSH 10 no longer offers it by default |
@@ -218,11 +218,11 @@ ssh -G 3850 | grep -iE '^(ciphers|macs|kexalgorithms|hostkeyalgorithms|pubkeyacc
 
 **Command Output**
 
-- **ciphers** chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr
-- **hostkeyalgorithms** ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-rsa
-- **kexalgorithms** mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,diffie-hellman-group-exchange-sha1,**diffie-hellman-group14-sha1**,diffie-hellman-group1-sha1
+- **ciphers** `chacha20-poly1305@openssh.com`,`aes128-gcm@openssh.com`,`aes256-gcm@openssh.com`,aes128-ctr,aes192-ctr,aes256-ctr
+- **hostkeyalgorithms** `ssh-ed25519-cert-v01@openssh.com`,`ecdsa-sha2-nistp256-cert-v01@openssh.com`,`ecdsa-sha2-nistp384-cert-v01@openssh.com`,`ecdsa-sha2-nistp521-cert-v01@openssh.com`,`sk-ssh-ed25519-cert-v01@openssh.com`,`sk-ecdsa-sha2-nistp256-cert-v01@openssh.com`,`rsa-sha2-512-cert-v01@openssh.com`,`rsa-sha2-256-cert-v01@openssh.com`,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,`sk-ssh-ed25519@openssh.com`,`sk-ecdsa-sha2-nistp256@openssh.com`,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+- **kexalgorithms** mlkem768x25519-sha256,sntrup761x25519-sha512,`sntrup761x25519-sha512@openssh.com`,`curve25519-sha256,curve25519-sha256@libssh.org`,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,diffie-hellman-group-exchange-sha1,**diffie-hellman-group14-sha1**,diffie-hellman-group1-sha1
 - **macs** hmac-sha2-512,hmac-sha2-256,hmac-sha1,hmac-sha1-96
-pubkeyacceptedalgorithms ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+pubkeyacceptedalgorithms `ssh-ed25519-cert-v01@openssh.com`,`ecdsa-sha2-nistp256-cert-v01@openssh.com`,`ecdsa-sha2-nistp384-cert-v01@openssh.com`,`ecdsa-sha2-nistp521-cert-v01@openssh.com`,`sk-ssh-ed25519-cert-v01@openssh.com`,`sk-ecdsa-sha2-nistp256-cert-v01@openssh.com`,`rsa-sha2-512-cert-v01@openssh.com`,`rsa-sha2-256-cert-v01@openssh.com`,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,`sk-ssh-ed25519@openssh.com`,`sk-ecdsa-sha2-nistp256@openssh.com`,rsa-sha2-512,rsa-sha2-256,ssh-rsa
 
 ----------------------------------------------------------------
 
@@ -514,10 +514,6 @@ For a network engineer, the translation is straightforward:
 - **Treat "AI broke crypto" as a roadmap trigger, not an emergency outage:** Even when executives call the shift urgent or float labels like "post-AI," you still have to live with vendor release trains, FIPS modes, and hardware limits.
 - **Fix what is actually broken on the box first:** Before chasing bleeding-edge KEX drafts, kill `ssh-dss`, retire SHA-1/MD5 MACs, drop CBC modes where the platform allows, and stop leaving wildcard legacy fallbacks in `~/.ssh/config`.
 - **Verify negotiation before locking yourself out:** Run `ssh -Q` / `ssh -G` / `ssh -vvvv` and keep console or out-of-band access handy whenever you tighten algorithms on switches.
-
-----------------------------------------------------------------
-
-
 
 ----------------------------------------------------------------
 
@@ -868,7 +864,7 @@ None of your keystrokes reach the jump host. The only thing the jump host can se
     - debug1: /Users/mhubbard/.ssh/config line 18: Applying options for *
     You can comment out the ProxyJump 192.168.10.223 line in the configuration with a # symbol until the jump box is back online.
 
-### References Wild Cards
+### Host Wild Cards
 
 [SSH config wildcard on expanded Hostname](https://superuser.com/questions/469329/ssh-config-wildcard-on-expanded-hostname)
 
@@ -1964,7 +1960,7 @@ The following commands cover everything you need to do to configure ssh.
 | Enabling the SSH server | ssh server vrf | ssh server vrf default |
 | Disabling the SSH server | no ssh server vrf | no ssh server vrf default |
 | Clearing the list of trusted SSH servers for your user account | ssh known-host remove | ssh known-host remove 192.168.10.130 |
-Configuring SSH to use a set of ciphers | ssh ciphers | ssh ciphers chacha20-poly1305@openssh.com aes256-ctr aes256-cbc |
+Configuring SSH to use a set of ciphers | ssh ciphers | ssh ciphers `chacha20-poly1305@openssh.com` aes256-ctr aes256-cbc |
 |Configuring SSH to use a set of host key algorithms | ssh host-key-algorithms | ssh host-key-algorithms ssh-rsa ssh-ed25519 ecdsa-sha2-nistp521 |
 | Configuring SSH to use a set of MACs | ssh macs | ssh macs hmac-sha2-256 hmac-sha2-512 |
 | Configuring SSH to use a set of key exchange algorithms | ssh key-exchange-algorithms | ssh key-exchange-algorithms ecdh-sha2-nistp256 |
@@ -2005,7 +2001,7 @@ Copy the chromatermrc config file into ~/.chromatermrc. The configuration is wri
 
 You can also use chatGPT to help you create new regexes. Just tell it you need PCRE v2 regexes and it will create a regex. It will probably be an interactive deal to get the regex just right.
 
-I found a good starting configuration file [here](https://gist.github.com/vista-/88c90110dd320be4c78da4f55783b41a) and then added several Cisco IOS XE regexes.
+I found a good starting configuration file [fully-loaded .chromatermrc config for ChromaTerm-](https://gist.github.com/vista-/88c90110dd320be4c78da4f55783b41a) and then added several Cisco IOS XE regexes.
 
 My config file is at [Ubuntu4NetworkEngineers](https://raw.githubusercontent.com/rikosintie/Ubuntu4NetworkEngineers/main/.chromatermrc). You can click on the linnk, and copy it. Save it to `~/.chromatermrc`
 
@@ -2318,7 +2314,19 @@ Yubico is one of the companies that makes Physical Security keys. These allow yo
 
 ## Brute Forcing SSH
 
-I mentioned in the creating ssh keys section that usernames and passwords are easier to brute-force than keys are. You can use nmap to brute force ssh. In this example I created a file named users.lst and a file named pass.lst with valid user and passwords for the switch.
+I mentioned in the creating ssh keys section that usernames and passwords are easier to brute-force than keys are. You can use `nmap` to brute force ssh. In this example I created a file named users.lst and a file named pass.lst with valid user and passwords for the switch.
+
+----------------------------------------------------------------
+
+!!! Info
+    If you don't have `nmap` installed use
+    ```bash
+    sudo apt update
+    sudo apt install nmap
+    sudo apt install zenmap
+    ```
+
+----------------------------------------------------------------
 
 Obviously an attacker would be using a breach list or a social engineered list of names and passwords. But for demo purposes I didn't want to spend hours running nmap. I have a list of all the passwords that customers have given me over the years that I use in real situations.
 
@@ -2361,7 +2369,7 @@ Nmap done: 1 IP address (1 host up) scanned in 11.07 seconds
 
 ----------------------------------------------------------------
 
-## Apendix A - IOS-XE CIPHERS
+## Appendix A - IOS-XE CIPHERS
 
 - From Cisco IOS XE Release 17.10, the Secure Shell Version 1.99 is not supported.
 - From Cisco IOS XE Release 17.10, the minimum RSA key pair size must be 2048 bits.
@@ -2369,11 +2377,11 @@ Nmap done: 1 IP address (1 host up) scanned in 11.07 seconds
 
 ### Secure Shell Version 2
 
-The configuration for the SSH Version 2 server is similar to the configuration for SSH Version 1. The ip ssh version command defines the SSH version to be configured. If you do not configure this command, SSH by default runs in compatibility mode; that is, both SSH Version 1 and SSH Version 2 connections are honored.
+The configuration for the SSH Version 2 server is similar to the configuration for SSH Version 1. The `ip ssh version` command defines the SSH version to be configured. If you do not configure this command, SSH by default runs in compatibility mode; that is, both SSH Version 1 and SSH Version 2 connections are honored. **DO NOT USE** compatibility mode!
 
-The `ip ssh rsa keypair-name` command enables an SSH connection using the Rivest, Shamir, and Adleman (RSA) keys that you have configured. Previously, SSH was linked to the first RSA keys that were generated (that is, SSH was enabled when the first RSA key pair was generated). This behavior still exists, but by using the `ip ssh rsa keypair-name` command, you can overcome this behavior.
+The `ip ssh rsa keypair-name` command enables an SSH connection using the Rivest, Shamir, and Adleman (RSA) keys that you have configured. Previously, SSH was linked to the first RSA keys that were generated (that is, SSH was enabled when the first RSA key pair was generated). This behavior still exists, but by using the `ip ssh rsa keypair-name` command, you can overcome this behavior and select the key you want to use.
 
-If you configure the `ip ssh rsa keypair-name` command with a key pair name, SSH is enabled if the key pair exists or SSH will be enabled if the key pair is generated later. If you use this command to enable SSH, you are not forced to configure a hostname and a domain name, which was required in SSH Version 1 of the Cisco software.
+If you configure the `ip ssh rsa keypair-name` command with a key pair name, SSH is enabled if the key pair exists or SSH will be enabled if the key pair is generated later. If you use this command to enable SSH, you are not forced to configure a `hostname` and a `domain name`, which was required in SSH Version 1 of the Cisco software.
 
 ----------------------------------------------------------------
 
@@ -2385,11 +2393,11 @@ If you configure the `ip ssh rsa keypair-name` command with a key pair name, SSH
 | HMAC                 | hmac-sha2-256-etm@openssh.com <br> hmac-sha2-512-etm@openssh.com                                                                                                                                                                       | hmac-sha1 <br> hmac-sha2-256 <br> hmac-sha2-512     |
 | Host Key             | rsa-sha2-512 <br> rsa-sha2-256 <br>ssh-rsa                                                                                                                                                                                                | x509v3-ssh-rsa                            |
 | KEX DH Group         | curve25519-sha256 <br> curve25519-sha256@libssh.org <br> ecdh-sha2-nistp256 <br> ecdh-sha2-nistp384 <br> ecdh-sha2-nistp521 <br> diffie-hellman-group14-sha256 <br> diffie-hellman-group16-sha512                                                     | diffie-hellman-group14-sha1               |
-| Public Key           | <br> ssh-rsa <br> ecdsa-sha2-nistp256 <br> ecdsa-sha2-nistp384 <br> ecdsa-sha2-nistp521 <br> ssh-ed25519 <br> x509v3-ecdsa-sha2-nistp256 <br> x509v3-ecdsa-sha2-nistp384 <br> x509v3-ecdsa-sha2-nistp521 <br> rsa-sha2-256 <br> rsa-sha2-512 <br> x509v3-rsa2048-sha256 | x509v3-ssh-rsa                            |
+| Public Key           | ssh-rsa <br> ecdsa-sha2-nistp256 <br> ecdsa-sha2-nistp384 <br> ecdsa-sha2-nistp521 <br> ssh-ed25519 <br> x509v3-ecdsa-sha2-nistp256 <br> x509v3-ecdsa-sha2-nistp384 <br> x509v3-ecdsa-sha2-nistp521 <br> rsa-sha2-256 <br> rsa-sha2-512 <br> x509v3-rsa2048-sha256 | x509v3-ssh-rsa                            |
 
 ----------------------------------------------------------------
 
-## Secure by Default
+## Appendix B Secure by Default { # secure-default }
 
 Separating Normal SSH from Legacy Customer Networks
 
@@ -2409,7 +2417,14 @@ A cleaner field pattern is **secure by default, explicit opt-in for customer/leg
 Remove global `Host *` legacy overrides from `~/.ssh/config`. Leave only modern defaults and any narrow, intentional per-host aliases you use regularly (for example, the home lab switch).
 
 !!! warning
-    Create backups of your `~/.ssh/confg` and `/etc/ssh/sshd_config` config files. When upgrading, Ubuntu will offer to overwrite it with the default of the new version. If you aren't paying attention it's easy to hit "y" and overwrite. Use `cp ~/.ssh/config ~/.ssh/config.bak` and `sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak` to create a backup.
+    Create backups of your `~/.ssh/config` and `/etc/ssh/sshd_config` files.
+    When upgrading, Ubuntu offers to replace `/etc/ssh/sshd_config` with the new version's default. If you aren't paying attention, it's easy to answer "y" and lose your changes. To create the backups:
+
+    ```bash
+    cp ~/.ssh/config ~/.ssh/config.bak
+    sudo cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
+    ```
+     to create a backup. I usually add the current date before the `.bak`
 
 ```sshconfig
 # ~/.ssh/config
@@ -2433,7 +2448,7 @@ Any host reached with plain `ssh user@host` now negotiates modern key-exchange a
 
 I recommend creating a custom `~/.ssh/customers` directory and creating entries for each customer.
 
-Store customer or legacy-fleet overrides in a dedicated directory `~/.ssh/customers/`:
+Store customer or legacy-fleet overrides in the directory `~/.ssh/customers/` with a sub directory for each customer:
 
 - `~/.ssh/customers/acme/acme.conf`
 
@@ -2460,13 +2475,14 @@ Connect using `-F`:
 ssh -F ~/.ssh/customers/acme/acme.conf mhubbard@10.100.130.253
 ```
 
-> **Note:** Passing `-F` causes OpenSSH to ignore `~/.ssh/config` completely. If you want shared settings (such as `User`, `ControlMaster`, or `ServerAliveInterval`) in your customer configs, either place them in the customer file or pull them in with an `Include` directive.
+!!! Note
+     Passing `-F` causes OpenSSH to ignore `~/.ssh/config` completely. If you want shared settings (such as `User`, `ControlMaster`, or `ServerAliveInterval`) in your customer configs, either place them in the customer file or pull them in with an `Include` directive.
 
 ----------------------------------------------------------------
 
 #### The Acme directory
 
-The `known_hosts_acme` file is created on the first log in.
+The `known_hosts_acme` file is created on the first log in to a switch.
 
 ```text
 ┌─[mhubbard@1S1K-G5] - [~/.ssh/customers/acme] - [10280]
@@ -2494,7 +2510,7 @@ The `known_hosts_acme` file will only have Acme hosts in it so you never have ho
 
 ### 3. Optional `zsh` Helper for Field Ergonomics
 
-To avoid typing `-F ~/.ssh/customers/<customer>.conf` repeatedly, add a small shell function to `~/.zshrc`:
+To avoid typing `-F ~/.ssh/customers/<customer>.conf` repeatedly, add a small shell function to `~/.zshrc`. The `cssh` is short for `customer ssh`. You can use any name you want:
 
 ```zsh
 cssh() {
@@ -2552,7 +2568,7 @@ o888ooooood8 `Y888""8o  `Y8bod8P'
 
 If you leave off the parameters the function will display help:
 
-```bash linenums='1' hl_lines='1'
+```bash hl_lines='2 5'
 ┌─[mhubbard@1S1K-G5] - [~/.ssh/customers/acme] - [10022]
 └─[$] cssh acme
 Usage: cssh <customer> <ssh-args...>
@@ -2571,23 +2587,51 @@ This keeps legacy crypto explicit - you only opt into it when you call `cssh <cu
 
 Use `ssh -G` to confirm the effective configuration before connecting:
 
-```sh
-# Secure baseline (should NOT show legacy SHA-1 DH groups unless matched by a Host block)
-ssh -G 192.168.10.253 | grep -E "^(kexalgorithms|macs|hostkeyalgorithms|userknownhostsfile)"
+Secure baseline (should NOT show legacy SHA-1 DH groups unless matched by a Host block)
 
-# Customer profile (should show legacy KEX/MAC/host-key overrides and isolated known_hosts)
+```unixconfig
+┌─[mhubbard@1S1K-G5] - [~/.ssh] - [10028]
+└─[$] ssh -G 192.168.10.50 | grep -E "^(kexalgorithms|macs|hostkeyalgorithms|userknownhostsfile)"
+
+hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256
+
+kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256
+
+macs umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1
+
+userknownhostsfile /home/mhubbard/.ssh/known_hosts /home/mhubbard/.ssh/known_hosts2
+```
+
+----------------------------------------------------------------
+
+!!! note
+    If you are inside a customer directory and run `ssh -G hostname` it will show the customer specific crrypto but ssh user@host will fail.
+
+----------------------------------------------------------------
+
+Customer profile - should show legacy KEX/MAC/host-key overrides and isolated known_hosts.
+
+```unixconfig
 ssh -F ~/.ssh/customers/acme/acme.conf -G 192.168.10.253 | grep -E "^(kexalgorithms|macs|hostkeyalgorithms|userknownhostsfile)"
+
+hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-rsa
+
+kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1,diffie-hellman-group1-sha1
+
+macs umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1,hmac-sha1-96
+
+userknownhostsfile /home/mhubbard/.ssh/customers/acme/known_hosts_acme
 ```
 
 To inspect what was actually negotiated during a live session:
 
-```sh
+```unixconfig
 ssh -vvv -F ~/.ssh/customers/acme/acme.conf mhubbard@192.168.10.253 2>&1 | grep -E "kex:|banner|EXT_INFO|cipher|MAC"
 ```
 
 ----------------------------------------------------------------
 
-## Cryptography explained
+## Appendix C Cryptography explained { #crypto-explained }
 
 Crypto terms can be confusing. The following table lists the terms that you will see if you run `show ip ssh` on a cisco switch.
 
