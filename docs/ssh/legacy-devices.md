@@ -293,7 +293,7 @@ See [Secure by Default](secure-by-default.md) for setting up a Network Engineeri
 
 ----------------------------------------------------------------
 
-Not needed, because OpenSSH's defaults already match the switch:
+Not needed in the `host` block because OpenSSH's defaults already match the switch:
 
 - **Ciphers:** `aes256-ctr`, `aes192-ctr` and `aes128-ctr` are in the defaults.
 - **MACs:** `hmac-sha2-256` and `hmac-sha2-512` are in the defaults.
@@ -354,7 +354,7 @@ pubkeyacceptedalgorithms `ssh-ed25519-cert-v01@openssh.com`,`ecdsa-sha2-nistp256
 
 ----------------------------------------------------------------
 
-This is the output of `mw-ssh` on Ubuntu 26.04
+This is the output of `mw-ssh` on Ubuntu 26.04 using OpenSSH_10.2p1.
 
 ```text hl_lines='1 4 16 34 51 67'
 mw-ssh
@@ -436,40 +436,29 @@ rsa-sha2-256
 rsa-sha2-512
 ```
 
-Notice there are no ssh-dss ciphers
+Notice `ssh-dss` isn't listed under `key` or `sig`.
 
 ----------------------------------------------------------------
 
-This is the output on Ubuntu 24.04. You can see ssh-dss on lines 18-19.
+This is the output on Ubuntu 24.04 using OpenSSH_9.6p1. You can see ssh-dss on lines 62-63, 75.
 
-```text hl_lines="1 4 18-19 27 45"
+```text linenums='1' hl_lines="1 4 16 34 49 62-63 67 75"
 mw-ssh
-OpenSSH_9.6p1 Ubuntu-3ubuntu13.12, OpenSSL 3.0.13 30 Jan 2024
+OpenSSH_9.6p1 Ubuntu-3ubuntu13.19, OpenSSL 3.0.13 30 Jan 2024
 
-HostKeyAlgorithms
-ssh-ed25519
-ssh-ed25519-cert-v01@openssh.com
-sk-ssh-ed25519@openssh.com
-sk-ssh-ed25519-cert-v01@openssh.com
-ecdsa-sha2-nistp256
-ecdsa-sha2-nistp256-cert-v01@openssh.com
-ecdsa-sha2-nistp384
-ecdsa-sha2-nistp384-cert-v01@openssh.com
-ecdsa-sha2-nistp521
-ecdsa-sha2-nistp521-cert-v01@openssh.com
-sk-ecdsa-sha2-nistp256@openssh.com
-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com
-webauthn-sk-ecdsa-sha2-nistp256@openssh.com
-ssh-dss
-ssh-dss-cert-v01@openssh.com
-ssh-rsa
-ssh-rsa-cert-v01@openssh.com
-rsa-sha2-256
-rsa-sha2-256-cert-v01@openssh.com
-rsa-sha2-512
-rsa-sha2-512-cert-v01@openssh.com
+cipher
+3des-cbc
+aes128-cbc
+aes192-cbc
+aes256-cbc
+aes128-ctr
+aes192-ctr
+aes256-ctr
+aes128-gcm@openssh.com
+aes256-gcm@openssh.com
+chacha20-poly1305@openssh.com
 
-MACs
+mac
 hmac-sha1
 hmac-sha1-96
 hmac-sha2-256
@@ -487,7 +476,7 @@ hmac-md5-96-etm@openssh.com
 umac-64-etm@openssh.com
 umac-128-etm@openssh.com
 
-KEXAlgorithms
+kex
 diffie-hellman-group1-sha1
 diffie-hellman-group14-sha1
 diffie-hellman-group14-sha256
@@ -501,17 +490,61 @@ ecdh-sha2-nistp521
 curve25519-sha256
 curve25519-sha256@libssh.org
 sntrup761x25519-sha512@openssh.com
+
+key
+ssh-ed25519
+ssh-ed25519-cert-v01@openssh.com
+sk-ssh-ed25519@openssh.com
+sk-ssh-ed25519-cert-v01@openssh.com
+ecdsa-sha2-nistp256
+ecdsa-sha2-nistp256-cert-v01@openssh.com
+ecdsa-sha2-nistp384
+ecdsa-sha2-nistp384-cert-v01@openssh.com
+ecdsa-sha2-nistp521
+ecdsa-sha2-nistp521-cert-v01@openssh.com
+sk-ecdsa-sha2-nistp256@openssh.com
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com
+ssh-dss
+ssh-dss-cert-v01@openssh.com
+ssh-rsa
+ssh-rsa-cert-v01@openssh.com
+
+sig
+ssh-ed25519
+sk-ssh-ed25519@openssh.com
+ecdsa-sha2-nistp256
+ecdsa-sha2-nistp384
+ecdsa-sha2-nistp521
+sk-ecdsa-sha2-nistp256@openssh.com
+webauthn-sk-ecdsa-sha2-nistp256@openssh.com
+ssh-dss
+ssh-rsa
+rsa-sha2-256
+rsa-sha2-512
 ```
 
 ----------------------------------------------------------------
 
 ## Locating devices with ssh-dss Host Key Algorithms
 
-You can use nmap to quickly scan devices and find those with ssh-dss ciphers.
+You can use `nmap` to quickly scan devices and find those with ssh-dss ciphers.
 
 `nmap -sV -p 22 -oN ssh-dss.nmap --script ssh2-enum-algos 192.168.10.50-254`
 
 The -oN ssh-dss creates a `.nmap` file.
+
+----------------------------------------------------------------
+
+!!! Info
+    If you don't have `nmap` installed use
+    ```bash
+    sudo apt update
+    sudo apt install nmap
+    sudo apt install zenmap
+    ```
+    `zenmap` is a graphical frontend for nmap. Don't install it on a server!
+
+----------------------------------------------------------------
 
 Here is the output from the HPE 2920 in my garage:
 
@@ -557,7 +590,7 @@ Since we created the nmap file we can use:
 
 Here is a sample output:
 
-```bash linenums="1" hl_lines="2 4 6"
+```bash hl_lines="2 4 6"
  2:Nmap scan report for Ubiquiti-ofc.pu.pri (192.168.10.50)
 17:|       ssh-dss
 28:Nmap scan report for Ubiquiti-garage.pu.pri (192.168.10.51)
@@ -574,7 +607,7 @@ As you can see, devices 192.168.10.50-52 are using `ssh-dss` as the Host Key Alg
 
 The HPE 2920 is running `WB.16.10.0025` firmware which I think is the last release. Here is a `show ip ssh` from the 2920:
 
-```bash linenums="1" hl_lines="7"
+```bash hl_lines="7"
 HP-2920-24G-PoEP# sh ip ssh
 
   SSH Enabled     : Yes                 Secure Copy Enabled : No
@@ -594,7 +627,7 @@ You can see from the `show ip ssh` output that you can change the cipher and the
 
 ----------------------------------------------------------------
 
-```bash linenums="1" hl_lines="2 5"
+```bash hl_lines="2 5"
 HP-2920-24G-PoEP(config)# ip ssh
  cipher                Specify a cipher to enable/disable.
  filetransfer          Enable/disable secure file transfer capability.
@@ -615,7 +648,7 @@ On most switches you can use something like `show ip ssh` to get a list of the c
 
 Here is an example from the Cisco 3850 in my home lab:
 
-```c# linenums="1" hl_lines="6 7 8 9 10 11 12 13 14 15"
+```c# hl_lines="6 7 8 9 10 11 12 13 14 15"
 ssh 192.168.10.253 show ip ssh
 (mhubbard@192.168.10.253) Password:
 
@@ -647,9 +680,22 @@ uWp6C0y9Zb2GUDgoazWp09gqEjNH2vnefIJvFvR7oRjGgSyYdyBm4z9PGEyRg//asR8+rkNi5jXaqzUd
 
 ## Checking ciphers with nmap
 
-For devices that don't have `show ip ssh`, like IoT devices, you can use nmap with the built in `ssh-enum-algos` script. This is from the Ubiquiti Nano Station in my home lab.
+For devices that don't have `show ip ssh`, like IoT devices, you can use `nmap` with the built in `ssh-enum-algos` script. This is from the Ubiquiti Nano Station in my home lab.
 
-```c linenums="1" hl_lines="9 16 19 22 25"
+----------------------------------------------------------------
+
+!!! Info
+    If you don't have `nmap` installed use
+    ```bash
+    sudo apt update
+    sudo apt install nmap
+    sudo apt install zenmap
+    ```
+    `zenmap` is a graphical frontend for nmap. Don't install it on a server!
+
+----------------------------------------------------------------
+
+```c hl_lines="9 16 19 22 25"
 sudo nmap -sV --script ssh2-enum-algos 192.168.10.50
 Starting Nmap 7.95 ( https://nmap.org ) at 2024-07-08 16:36 PDT
 Nmap scan report for office.pu.pri (192.168.10.50)
@@ -696,7 +742,7 @@ This is an example of why you don't want to use the wildcard in the configuratio
 
 nmap also has a similar script for checking SSL (TLS) crypto:
 
-```c# linenums="1" hl_lines="7 21 22 23 24 25 26 27 28 29"
+```c# hl_lines="7 21 22 23 24 25 26 27 28 29"
 sudo nmap --script ssl-cert,ssl-enum-ciphers -p 443 192.168.10.253
 Starting Nmap 7.94 ( https://nmap.org ) at 2024-07-12 13:45 PDT
 Nmap scan report for 3850.pu.pri (192.168.10.253)
@@ -731,6 +777,50 @@ MAC Address: F8:7B:20:34:A3:C6 (Cisco Systems)
 Nmap done: 1 IP address (1 host up) scanned in 1.53 seconds
 ```
 
+----------------------------------------------------------------
+
 For new deployments you should take the time to remove legacy crypto in the switch configuration that you build. Once you decide on the best setup, add it to your base template. This is a best practice and will save you some embarrassment if the customer has a security team. Don't ask me how I know this.
 
-If you have written permission from the network owner, you can use this script to do a quick cipher suite assessment of the existing network devices. I have a python script that creates a [menu of nmap scripts](https://github.com/rikosintie/nmap-python) for security testing. The script is easy to use and has a lot of nmap goodness for a network engineer.
+If you have written permission from the network owner, you can use this script to do a quick cipher suite assessment of the existing network devices.
+
+Save this to our `/.zshrc` file or your custom `zsh aliases` file. Then run `exec zsh` to reload `zsh`
+
+----------------------------------------------------------------
+
+```bash hl_lines='1'
+# Scan ssh on one or more ports: algorithms, host keys, SSHv1 support
+mw-ssh-scan() {
+  if [[ $1 == -h || $1 == --help || $# -lt 2 ]]; then
+    cat <<'EOF'
+usage: mw-ssh-scan <ports> <target> [target ...]
+
+  ports    one port, a comma-separated list or ranges: 22  22,2222  22,2200-2299
+  target   host, IP or subnet: 10.1.1.1  switch.example.com  10.1.1.0/24
+
+Runs nmap -sV --open with ssh2-enum-algos, ssh-hostkey and sshv1
+on every port listed, in one scan.
+
+example: mw-ssh-scan 22,2222 10.1.1.0/24
+EOF
+    [[ $1 == -h || $1 == --help ]] && return 0 || return 1
+  fi
+  local ports=$1; shift
+  if [[ ! $ports =~ '^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$' ]]; then
+    print -u2 "mw-ssh-scan: bad port list '$ports' (use e.g. 22 or 22,2222)"
+    return 1
+  fi
+  nmap -sV --open -p "$ports" --script ssh2-enum-algos,ssh-hostkey,sshv1 "$@"
+}
+```
+
+----------------------------------------------------------------
+
+### How it works
+
+- -sV is what makes non-standard ports work. nmap's ssh scripts only run on port 22, or on ports that service detection identifies as ssh. Without -sV, an ssh server on port 2222 would be skipped.
+- The port check rejects typos like 22;2222 before nmap runs. Ranges such as 2200-2299 are allowed.
+- You can give several targets: mw-ssh-scan 22,2222 10.1.1.1 10.1.1.2.
+
+### Python tool for  nmap scripts
+
+I have a python script that creates a [menu of nmap scripts](https://github.com/rikosintie/nmap-python) for security testing. The script is easy to use and has a lot of nmap goodness for a network engineer.
