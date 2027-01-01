@@ -13,7 +13,21 @@ nav:
   - Backing Up configs: nuke-and-pave-runbook.md
   - WiFi Tools: wireless-tools.md
   - Log Tools: Log_tools.md
-  - SSH: SSH.md
+  - SSH:
+      - Introduction & History: 'ssh/index.md'
+      - Cryptography Explained: 'ssh/crypto-explained.md'
+      - Connecting to Network Devices: 'ssh/client-config.md'
+      - Secure by Default: 'ssh/secure-by-default.md'
+      - Legacy Devices (ssh-dss): 'ssh/legacy-devices.md'
+      - GUI Clients: 'ssh/gui-clients.md'
+      - Creating & Using Keys: 'ssh/keys.md'
+      - Keys - Cisco IOS: 'ssh/keys-cisco.md'
+      - Keys - Aruba CX: 'ssh/keys-aruba-cx.md'
+      - Keys - JunOS / Procurve: 'ssh/keys-other.md'
+      - OpenSSH Server: 'ssh/openssh-server.md'
+      - Tips: 'ssh/tips.md'
+      - Troubleshooting: 'ssh/troubleshooting.md'
+      - References: 'ssh/references.md'
   - KVM: KVM-Bridge.md
   - Add to AD: Join-Ubuntu-24.04-desktop-to-AD.md
 
