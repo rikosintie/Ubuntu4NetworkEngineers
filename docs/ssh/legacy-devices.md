@@ -821,6 +821,8 @@ EOF
 - The port check rejects typos like 22;2222 before nmap runs. Ranges such as 2200-2299 are allowed.
 - You can give several targets: mw-ssh-scan 22,2222 10.1.1.1 10.1.1.2.
 
+----------------------------------------------------------------
+
 ### Python tool for  nmap scripts
 
 I have a python script that creates a [menu of nmap scripts](https://github.com/rikosintie/nmap-python) for security testing. The script is easy to use and has a lot of nmap goodness for a network engineer.

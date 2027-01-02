@@ -8,35 +8,112 @@ If you are coming from Windows you have probably used Putty. There is a Linux ve
 
 ### Installation
 
-You can install putty using the Ubuntu package manager:
-
-`sudo apt-get install -y putty`
+You can install putty using the [flatpak package manager](https://flathub.org):
 
 ```bash
- sudo apt-get install -y putty
-[sudo] password for mhubbard:
-Reading package lists... Done
-Building dependency tree... Done
-Reading state information... Done
-The following additional packages will be installed:
-  putty-tools
-Suggested packages:
-  putty-doc
-The following NEW packages will be installed:
-  putty putty-tools
-0 upgraded, 2 newly installed, 0 to remove and 6 not upgraded.
-Need to get 1,240 kB of archives.
-
-putty --version
-putty --version
-PuTTY: Release 0.78
-Build platform: 64-bit Unix (GTK + X11)
-Compiler: gcc 13.2.0
-Compiled against GTK version 3.24.38
-Source commit: 4ff82ab29a22936b78510c68f544a99e677efed3
+sudo apt install flatpak
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install flathub uk.org.greenend.chiark.sgtatham.putty
 ```
 
-Notice that it's a fairly old version. Tap the Super key and type `putty` to run it. I would not install it, instead use ssh from terminator or purchase Termius/SecureCRT.
+You have to log out and back in to activate the `Flatpak` if `flatpak` wasn't already installed.
+
+----------------------------------------------------------------
+
+```bash
+Looking for matches…
+
+uk.org.greenend.chiark.sgtatham.putty permissions:
+    ipc   network   fallback-x11   ssh-auth   wayland   devices
+
+
+
+        ID                                               Branch            Op            Remote            Download
+ 1. [✓] uk.org.greenend.chiark.sgtatham.putty            stable            i             flathub           3.1 MB / 3.6 MB
+
+Installation complete.
+```
+
+----------------------------------------------------------------
+
+**Before running it for the first time**
+
+Create the `~/.putty` directory on your host system first, because Flatpak only mounts an overridden --filesystem path into the sandbox if that directory already exists.
+
+----------------------------------------------------------------
+
+```bash
+mkdir -p ~/.putty/sessions
+```
+
+----------------------------------------------------------------
+
+Grant filesystem access to ~/.putty:
+
+Run the following command to allow the PuTTY Flatpak to read and write directly to ~/.putty:
+
+----------------------------------------------------------------
+
+```bash
+flatpak override --user --filesystem=~/.putty uk.org.greenend.chiark.sgtatham.putty
+```
+
+----------------------------------------------------------------
+
+Additional Useful Overrides
+
+- SSH Key Access. If you store .ppk private keys inside ~/.ssh rather than ~/.putty, the Flatpak will not be able to see them unless you also expose ~/.ssh as read-only:
+
+----------------------------------------------------------------
+
+```bash
+flatpak override --user --filesystem=~/.ssh:ro uk.org.greenend.chiark.sgtatham.putty
+```
+
+----------------------------------------------------------------
+
+Verify Active Permissions. You can confirm that your overrides are applied by running:
+
+```bash hl_lines='1'
+flatpak override --user --show uk.org.greenend.chiark.sgtatham.putty
+```
+
+----------------------------------------------------------------
+
+This gives you automatic updates via flatpak update without needing to compile from source.
+
+Key Package Details
+
+- Maintenance & Source. It is an unverified community-maintained package built directly from Simon Tatham's official Git repository (git.tartarus.org), not officially maintained by the PuTTY author. You can inspect the build recipe on the Flathub PuTTY GitHub manifest or view the listing on Flathub.
+- Included Utilities. Along with the main putty GUI, the package exports puttygen, psftp, pageant, and pscp.
+- Sandbox Permissions & Caveats. The Flatpak manifest includes --device=all (allowing access to `/dev/ttyUSB*` or `/dev/ttyS*` for serial console connections) and --socket=ssh-auth. Because it runs in a sandbox, it does not have unrestricted access to your entire home directory by default, and saved sessions are stored inside ~/.var/app/uk.org.greenend.chiark.sgtatham.putty/.putty rather than ~/.putty.
+
+----------------------------------------------------------------
+
+Tap the Super key and type `putty` to run it.
+
+----------------------------------------------------------------
+
+![putty](../img/putty.png)
+
+----------------------------------------------------------------
+
+Copy behavior
+
+If you want the familiar "copy on highlight" do this on the first run:
+
+- Open Putty
+- Click `Default Settings`
+- Click `Load`
+- Click `Selection
+- Check the `Auto-copy selected text to CLIPBOARD`
+- Click `Session`
+- Click `Default Settings`
+- Click `Save`
+
+![Putty Copy](../img/putty-copy.png)
+
+----------------------------------------------------------------
 
 ## Termius
 
